@@ -110,6 +110,11 @@ function buildJobConfig(input: TrainerInput): JobConfig {
     model: input.model,
     datasetSource: input.dataset,
   };
+  if (input.runtime === "mlx") {
+    config.runtime = "mlx";
+    config.numLayers = input.lora?.numLayers ?? 4;
+    config.gradientCheckpointing = input.gradientCheckpointing ?? true;
+  }
   if (input.lora) {
     config.loraR = input.lora.r;
     config.loraAlpha = input.lora.alpha;
@@ -164,7 +169,27 @@ export function createTrainer(
   // Same list the `TrainerInput.model` type narrows to, enforced at run
   // time: the CLI path (`arkor build` / `arkor start`) bundles with esbuild
   // and never typechecks, so the compile-time guard alone cannot gate it.
-  if (input.model !== "local:tiny" && !SUPPORTED_MODELS.includes(input.model)) {
+  const { model } = input;
+  const mlx = model === "mlx-community/gemma-4-E4B-it-4bit";
+  if (
+    mlx !== (input.runtime === "mlx") ||
+    (mlx &&
+      (input.dataset.type !== "local" || input.lora?.loadIn4bit === false))
+  ) {
+    throw new Error(
+      "MLX requires runtime mlx, mlx-community/gemma-4-E4B-it-4bit and a local dataset",
+    );
+  }
+  if (
+    !mlx &&
+    (input.lora?.numLayers !== undefined ||
+      input.gradientCheckpointing !== undefined)
+  ) {
+    throw new Error(
+      "numLayers and gradientCheckpointing are only supported on MLX",
+    );
+  }
+  if (!mlx && model !== "local:tiny" && !SUPPORTED_MODELS.includes(model)) {
     throw new Error(
       `Unsupported model "${input.model}". This arkor release supports: ` +
         `${SUPPORTED_MODELS.join(", ")}. If the backend already accepts ` +

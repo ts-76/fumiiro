@@ -3,8 +3,8 @@
 import argparse
 from pathlib import Path
 
+from chatml import examples
 from transformers import AutoTokenizer
-from worker import examples
 
 
 def main():

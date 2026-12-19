@@ -39,3 +39,35 @@ runtimes/.venv/bin/python runtimes/test_local.py -v
 検証コマンドは実際のチャットテンプレートを使い、回答開始位置とトークン数を確認します。テストはビルド後に実行してください。Studio の起動から CPU 学習、イベントの再取得、2つの推論経路でのアダプター読み込みまで確認します。
 
 履歴とログは `.arkor/local/`、学習結果は `.arkor/local/JOB_ID/adapter/` に保存します。ランチャーを停止すると実行中の処理も止まります。異常終了で残ったジョブは次回起動時に失敗扱いになります。履歴やモデルは Git に含めず、非公開で管理してください。リモート GPU の手配、R2 連携、推論 API の外部公開にはまだ対応していません。
+
+## Apple Silicon で Gemma 4 E4B を学習する（MLX）
+
+上の手順でビルドしてから、Metal が使える Mac で以下のコマンドをリポジトリのルートから実行します。テストにはランダムに初期化した小さなモデルを使います。環境構築後に通信するのはモデルのダウンロード時だけです。学習と推論で同じモデルディレクトリを指定してください。自分のプロジェクトの `src/arkor/index.ts` に以下の設定を書き、プロジェクトのルートからランチャーを `train` または `dev` で実行します。
+
+```sh
+uv sync --project runtimes --locked --python 3.12 --extra mlx
+runtimes/.venv/bin/python runtimes/test_mlx.py -v
+runtimes/.venv/bin/hf download mlx-community/gemma-4-E4B-it-4bit --revision 475b9088d29754a3379866cf5aeb6b41acd313c2 --local-dir .arkor/gemma-mlx
+export ARKOR_MLX_MODEL_DIR="$PWD/.arkor/gemma-mlx"
+```
+
+```ts
+import { createArkor, createTrainer } from "arkor";
+
+export const arkor = createArkor({
+  trainer: createTrainer({
+    name: "gemma-mlx",
+    runtime: "mlx",
+    model: "mlx-community/gemma-4-E4B-it-4bit",
+    dataset: { type: "local", path: "train.jsonl" },
+    datasetFormat: { type: "chatml" },
+    lora: { r: 4, alpha: 8, numLayers: 4, maxLength: 4096, loadIn4bit: true },
+    gradientCheckpointing: true,
+    batchSize: 1,
+    maxSteps: 2,
+    learningRate: 0.0001,
+  }),
+});
+```
+
+テキスト専用です。4bit のベースモデルを固定し、末尾の `numLayers` 層（既定は4層）の `q_proj` と `o_proj` に LoRA を適用します。勾配チェックポイントは既定で有効です。1ステップにつきファイル順に1件を使い、末尾まで進むと先頭に戻ります。`maxSteps` を省くと1周します。まず短いデータで試し、全件を学習する前に最長の1件でも確認してください。学習ログのイベントには回答トークン数、秒数、勾配ノルム、MLX のピークメモリ使用量（バイト）が残ります。保存した MLX アダプター（`adapters.safetensors` と `adapter_config.json`）は同じランタイムで読み込みます。

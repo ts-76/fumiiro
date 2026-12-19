@@ -39,3 +39,35 @@ runtimes/.venv/bin/python runtimes/test_local.py -v
 The validation command uses the actual chat template and checks the assistant prefix and token limit. Run the tests from the repository root after building. The tests start Studio, train on CPU, replay events and reload an adapter through both inference routes.
 
 History and logs are under `.arkor/local/`. Adapters are under `.arkor/local/JOB_ID/adapter/`. Closing the launcher stops active work. Interrupted runs are marked failed on restart. Keep these files private and out of Git. Remote GPU orchestration, R2 and hosted endpoint provisioning are outside this local implementation.
+
+## Gemma 4 E4B on Apple Silicon (MLX)
+
+Build the fork as above. Run the shell commands from its root on a Mac with Metal. The test uses a tiny random model. Only the download needs network access after installation. Keep the same model directory for training and inference. Use the TypeScript below in your project's `src/arkor/index.ts` and run the local launcher with `train` or `dev` from that project.
+
+```sh
+uv sync --project runtimes --locked --python 3.12 --extra mlx
+runtimes/.venv/bin/python runtimes/test_mlx.py -v
+runtimes/.venv/bin/hf download mlx-community/gemma-4-E4B-it-4bit --revision 475b9088d29754a3379866cf5aeb6b41acd313c2 --local-dir .arkor/gemma-mlx
+export ARKOR_MLX_MODEL_DIR="$PWD/.arkor/gemma-mlx"
+```
+
+```ts
+import { createArkor, createTrainer } from "arkor";
+
+export const arkor = createArkor({
+  trainer: createTrainer({
+    name: "gemma-mlx",
+    runtime: "mlx",
+    model: "mlx-community/gemma-4-E4B-it-4bit",
+    dataset: { type: "local", path: "train.jsonl" },
+    datasetFormat: { type: "chatml" },
+    lora: { r: 4, alpha: 8, numLayers: 4, maxLength: 4096, loadIn4bit: true },
+    gradientCheckpointing: true,
+    batchSize: 1,
+    maxSteps: 2,
+    learningRate: 0.0001,
+  }),
+});
+```
+
+This trains text only. The 4-bit base stays frozen. LoRA targets the query and output projections in the last `numLayers` blocks (default 4). Gradient checkpointing defaults to on. Each step reads one row in file order, wrapping at the end. Omit `maxSteps` for one pass. Start with a short file, then test the longest row before a full run. Check the training log events for response tokens, seconds, gradient norm and peak MLX bytes. The output is an MLX adapter (`adapters.safetensors` and `adapter_config.json`). Use the same runtime to reload it.

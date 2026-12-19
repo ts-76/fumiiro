@@ -9,11 +9,13 @@ export function BaseModelPicker({
   onChange,
   disabled,
   tiny = false,
+  mlx = false,
 }: {
   value: SupportedBaseModel;
   onChange: (model: SupportedBaseModel) => void;
   disabled?: boolean;
   tiny?: boolean;
+  mlx?: boolean;
 }) {
   return (
     <label className="relative inline-flex h-9 items-center gap-2 rounded-full border border-zinc-200 bg-white pr-2 pl-3 text-sm font-medium text-zinc-900 transition-colors focus-within:ring-2 focus-within:ring-teal-500/40 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:hover:bg-zinc-900">
@@ -30,6 +32,11 @@ export function BaseModelPicker({
         onChange={(e) => onChange(e.target.value as SupportedBaseModel)}
         className="absolute inset-0 cursor-pointer appearance-none bg-transparent text-transparent opacity-0 disabled:cursor-not-allowed"
       >
+        {mlx && (
+          <option value="mlx-community/gemma-4-E4B-it-4bit">
+            mlx-community/gemma-4-E4B-it-4bit
+          </option>
+        )}
         {tiny && <option value="local:tiny">local:tiny</option>}
         {SUPPORTED_BASE_MODELS.map((m) => (
           <option

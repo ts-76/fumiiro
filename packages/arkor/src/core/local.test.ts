@@ -29,3 +29,23 @@ it("never submits local dataset paths through the old cloud launcher", async () 
   });
   await expect(trainer.start()).rejects.toThrow("self-hosted");
 });
+
+it("pairs the 4-bit checkpoint with the local MLX runtime", () => {
+  const input = {
+    name: "mlx",
+    model: "mlx-community/gemma-4-E4B-it-4bit",
+    dataset: { type: "local", path: "private.jsonl" },
+  } as const;
+  expect(() => createTrainer(input)).toThrow("MLX");
+  expect(() => createTrainer({ ...input, runtime: "mlx" })).not.toThrow();
+  expect(() =>
+    createTrainer({ ...input, runtime: "mlx", model: "local:tiny" }),
+  ).toThrow("MLX");
+  expect(() =>
+    createTrainer({
+      ...input,
+      runtime: "mlx",
+      lora: { r: 4, alpha: 8, loadIn4bit: false },
+    }),
+  ).toThrow("MLX");
+});

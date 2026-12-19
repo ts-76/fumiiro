@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+MLX_MODEL = "mlx-community/gemma-4-E4B-it-4bit"
 HERE = Path(__file__).resolve().parent
 CLI = HERE.parent / "packages/arkor/dist/bin.mjs"
 
@@ -71,6 +72,9 @@ class Jobs:
         job.update(status=status, completedAt=now(), error=fields.get("error"))
         self.record(job, "training." + status, **fields)
 
+    def worker_for(self, config):
+        return HERE / "mlx_worker.py" if config.get("runtime") == "mlx" else self.worker
+
     def submit(self, name, config):
         source = config.get("datasetSource", {})
         if source.get("type") != "local":
@@ -101,13 +105,19 @@ class Jobs:
             "warmupSteps",
             "trainOnResponsesOnly",
         }
+        if config.get("runtime") == "mlx":
+            if config["model"] != MLX_MODEL or config.get("loadIn4bit") is False:
+                raise ValueError("MLX requires the 4-bit Gemma 4 E4B model")
+            allowed.update({"runtime", "numLayers", "gradientCheckpointing"})
+            if not 1 <= config.get("numLayers", 4) <= 42:
+                raise ValueError("Expected 1 to 42 MLX layers")
+        elif config["model"] not in ("local:tiny", "unsloth/gemma-4-E4B-it"):
+            raise ValueError("Unsupported local model")
         unsupported = set(config) - allowed
         if unsupported or config.get("batchSize", 1) != 1:
             raise ValueError(
                 f"Expected batchSize=1 and supported options. Unsupported: {sorted(unsupported)}"
             )
-        if config["model"] not in ("local:tiny", "unsloth/gemma-4-E4B-it"):
-            raise ValueError("Unsupported model")
         if config["model"] == "local:tiny" and config.get("loadIn4bit"):
             raise ValueError("The CPU fixture does not support quantization")
         with self.changed:
@@ -138,7 +148,7 @@ class Jobs:
             (output / "config.json").write_text(json.dumps(config))
             with (output / "worker.log").open("w") as log:
                 child = subprocess.Popen(
-                    [sys.executable, "-u", str(self.worker), str(output)],
+                    [sys.executable, "-u", str(self.worker_for(config)), str(output)],
                     cwd=self.root,
                     stdout=subprocess.PIPE,
                     stderr=log,
@@ -165,7 +175,18 @@ class Jobs:
             self.active = None
             if self.stopping:
                 self.finish(job, "cancelled")
-            elif code or not (output / "adapter/adapter_model.safetensors").is_file():
+            elif (
+                code
+                or not (
+                    output
+                    / "adapter"
+                    / (
+                        "adapters.safetensors"
+                        if job["config"].get("runtime") == "mlx"
+                        else "adapter_model.safetensors"
+                    )
+                ).is_file()
+            ):
                 self.finish(
                     job,
                     "failed",
@@ -271,7 +292,7 @@ class Handler(BaseHTTPRequestHandler):
                 child = subprocess.Popen(
                     [
                         sys.executable,
-                        str(jobs.worker),
+                        str(jobs.worker_for(job["config"])),
                         str(output),
                         "adapter" if target else "base",
                     ],

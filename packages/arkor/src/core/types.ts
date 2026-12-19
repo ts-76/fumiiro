@@ -55,6 +55,9 @@ export interface JobConfig {
   loggingSteps?: unknown;
   saveSteps?: unknown;
   evalSteps?: unknown;
+  runtime?: "mlx";
+  gradientCheckpointing?: boolean;
+  numLayers?: number;
   loraR?: number;
   loraAlpha?: number;
   maxLength?: number;
@@ -300,6 +303,8 @@ export interface LoraConfig {
   alpha: number;
   /** Maximum sequence length (truncates samples beyond this). */
   maxLength?: number;
+  /** Number of trailing transformer blocks to tune on MLX. */
+  numLayers?: number;
   /** Load the base model in 4-bit quantisation (QLoRA). */
   loadIn4bit?: boolean;
 }
@@ -313,7 +318,10 @@ export interface TrainerInput {
   /** Human-readable run name; shown in Studio + Web UI. */
   name: string;
   /** Base model identifier. Narrowed to what cloud-api accepts today. */
-  model: SupportedModel | "local:tiny";
+  model: SupportedModel | "local:tiny" | "mlx-community/gemma-4-E4B-it-4bit";
+  /** The local launcher runs MLX on Apple Silicon. */
+  runtime?: "mlx";
+  gradientCheckpointing?: boolean;
   /** Dataset source (HuggingFace name or blob URL). */
   dataset: DatasetSource;
   /** LoRA / quantisation knobs. */

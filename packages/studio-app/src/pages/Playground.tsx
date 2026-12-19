@@ -57,9 +57,10 @@ export function Playground({
         setJobs(completed);
         if (
           completed[0]?.config?.local === true &&
-          completed[0].config.model === "local:tiny"
+          (completed[0].config.model === "local:tiny" ||
+            completed[0].config.model === "mlx-community/gemma-4-E4B-it-4bit")
         ) {
-          setBaseModel("local:tiny");
+          setBaseModel(completed[0].config.model);
         }
         // Reconcile the current selection (which may have been seeded
         // from `initialAdapterId` via the URL) against what the server
@@ -267,6 +268,10 @@ export function Playground({
           {mode === "base" ? (
             <BaseModelPicker
               value={baseModel}
+              mlx={jobs?.some(
+                (job) =>
+                  job.config?.local === true && job.config.runtime === "mlx",
+              )}
               tiny={jobs?.some(
                 (job) =>
                   job.config?.local === true &&
