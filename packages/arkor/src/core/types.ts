@@ -4,7 +4,7 @@
  * Job/event shapes are declared structurally; the server is the authority for
  * field presence. Runtime validation lives in `schemas.ts`.
  */
-import type { SupportedModel } from "./models";
+import type { MlxModel, SupportedModel } from "./models";
 
 export type JobStatus =
   | "queued"
@@ -318,7 +318,7 @@ export interface TrainerInput {
   /** Human-readable run name; shown in Studio + Web UI. */
   name: string;
   /** Base model identifier. Narrowed to what cloud-api accepts today. */
-  model: SupportedModel | "local:tiny" | "mlx-community/gemma-4-E4B-it-4bit";
+  model: SupportedModel | "local:tiny" | MlxModel;
   /** The local launcher runs MLX on Apple Silicon. */
   runtime?: "mlx";
   gradientCheckpointing?: boolean;

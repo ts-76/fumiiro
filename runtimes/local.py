@@ -16,7 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-MLX_MODEL = "mlx-community/gemma-4-E4B-it-4bit"
+from mlx_models import MLX_MODELS
+
 HERE = Path(__file__).resolve().parent
 CLI = HERE.parent / "packages/arkor/dist/bin.mjs"
 
@@ -106,11 +107,12 @@ class Jobs:
             "trainOnResponsesOnly",
         }
         if config.get("runtime") == "mlx":
-            if config["model"] != MLX_MODEL or config.get("loadIn4bit") is False:
-                raise ValueError("MLX requires the 4-bit Gemma 4 E4B model")
+            if config["model"] not in MLX_MODELS or config.get("loadIn4bit") is False:
+                raise ValueError("MLX requires a supported 4-bit model")
             allowed.update({"runtime", "numLayers", "gradientCheckpointing"})
-            if not 1 <= config.get("numLayers", 4) <= 42:
-                raise ValueError("Expected 1 to 42 MLX layers")
+            depth = MLX_MODELS[config["model"]][1]
+            if not 1 <= config.get("numLayers", 4) <= depth:
+                raise ValueError(f"Expected 1 to {depth} MLX layers")
         elif config["model"] not in ("local:tiny", "unsloth/gemma-4-E4B-it"):
             raise ValueError("Unsupported local model")
         unsupported = set(config) - allowed

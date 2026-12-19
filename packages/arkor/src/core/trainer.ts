@@ -6,7 +6,7 @@ import {
   ensureCredentials,
   type Credentials,
 } from "./credentials";
-import { SUPPORTED_MODELS } from "./models";
+import { isMlxModel, SUPPORTED_MODELS } from "./models";
 import { ensureProjectState } from "./projectState";
 
 import type {
@@ -170,14 +170,14 @@ export function createTrainer(
   // time: the CLI path (`arkor build` / `arkor start`) bundles with esbuild
   // and never typechecks, so the compile-time guard alone cannot gate it.
   const { model } = input;
-  const mlx = model === "mlx-community/gemma-4-E4B-it-4bit";
+  const mlx = isMlxModel(model);
   if (
     mlx !== (input.runtime === "mlx") ||
     (mlx &&
       (input.dataset.type !== "local" || input.lora?.loadIn4bit === false))
   ) {
     throw new Error(
-      "MLX requires runtime mlx, mlx-community/gemma-4-E4B-it-4bit and a local dataset",
+      "MLX requires runtime mlx, a supported 4-bit checkpoint and a local dataset",
     );
   }
   if (

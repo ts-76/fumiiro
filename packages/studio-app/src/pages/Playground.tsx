@@ -11,7 +11,12 @@ import {
 import { ModelToggle, type Mode } from "../components/playground/ModelToggle";
 import { EmptyState } from "../components/ui/EmptyState";
 import { fetchJobs, streamInferenceContent, type Job } from "../lib/api";
-import { DEFAULT_BASE_MODEL, type SupportedBaseModel } from "../lib/baseModels";
+import {
+  DEFAULT_BASE_MODEL,
+  MLX_MODELS,
+  isMlxModel,
+  type SupportedBaseModel,
+} from "../lib/baseModels";
 
 export function Playground({
   initialAdapterId,
@@ -58,7 +63,7 @@ export function Playground({
         if (
           completed[0]?.config?.local === true &&
           (completed[0].config.model === "local:tiny" ||
-            completed[0].config.model === "mlx-community/gemma-4-E4B-it-4bit")
+            isMlxModel(completed[0].config.model))
         ) {
           setBaseModel(completed[0].config.model);
         }
@@ -268,9 +273,11 @@ export function Playground({
           {mode === "base" ? (
             <BaseModelPicker
               value={baseModel}
-              mlx={jobs?.some(
-                (job) =>
-                  job.config?.local === true && job.config.runtime === "mlx",
+              mlx={MLX_MODELS.filter((model) =>
+                jobs?.some(
+                  (job) =>
+                    job.config?.local === true && job.config.model === model,
+                ),
               )}
               tiny={jobs?.some(
                 (job) =>

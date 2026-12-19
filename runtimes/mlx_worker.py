@@ -1,4 +1,4 @@
-"""Gemma 4 text QLoRA on Apple Silicon. One worker process per job."""
+"""Local text QLoRA on Apple Silicon. One worker process per job."""
 
 import json
 import math
@@ -16,6 +16,7 @@ from mlx_lm import generate, load
 from mlx_lm.models.gemma4_text import logit_softcap
 from mlx_lm.tuner.trainer import grad_checkpoint
 from mlx_lm.tuner.utils import linear_to_lora_layers, load_adapters
+from mlx_models import MLX_MODELS
 
 
 def load_base(config, adapter=None):
@@ -25,13 +26,21 @@ def load_base(config, adapter=None):
     mx.set_cache_limit(256 * 1024**2)
     path = os.environ.get("ARKOR_MLX_MODEL_DIR") or config["model"]
     model, tokenizer = load(path)
-    if (
-        model.model_type != "gemma4"
-        or len(model.layers) != 42
-        or not model.language_model.tie_word_embeddings
-        or getattr(model.layers[-1].self_attn.q_proj, "bits", None) != 4
-    ):
-        raise ValueError("Expected the MLX 4-bit Gemma 4 checkpoint")
+    architecture, depth = MLX_MODELS[config["model"]]
+    if model.model_type != architecture or len(model.layers) != depth:
+        raise ValueError("Checkpoint architecture does not match the configured model")
+    if architecture == "gemma4" and not model.language_model.tie_word_embeddings:
+        raise ValueError("Expected tied Gemma embeddings")
+    if architecture == "qwen2" and not model.args.tie_word_embeddings:
+        raise ValueError("Expected tied TinySwallow embeddings")
+    for layer in model.layers:
+        projection = (
+            layer.self_attn.q_proj
+            if hasattr(layer, "self_attn")
+            else layer.conv.in_proj
+        )
+        if getattr(projection, "bits", None) != 4:
+            raise ValueError("Expected 4-bit decoder projections")
     if adapter:
         model = load_adapters(model, str(adapter))
         model.eval()
@@ -39,16 +48,17 @@ def load_base(config, adapter=None):
 
 
 def loss(model, inputs, targets):
-    # The tied head has 262144 logits/token. Project only supervised positions
+    # Project the tied output head only at supervised positions
     # and recompute each tile on the backward pass instead of retaining it.
-    lm = model.language_model
+    lm = model.language_model if model.model_type == "gemma4" else model
+    softcap = getattr(lm, "final_logit_softcapping", None)
     hidden = lm.model(inputs)[:, -targets.shape[1] :]
 
     @mx.checkpoint
     def tile(states, labels):
         logits = lm.model.embed_tokens.as_linear(states)
-        if lm.final_logit_softcapping is not None:
-            logits = logit_softcap(lm.final_logit_softcapping, logits)
+        if softcap is not None:
+            logits = logit_softcap(softcap, logits)
         return nn.losses.cross_entropy(
             logits.astype(mx.float32), mx.stop_gradient(labels), reduction="sum"
         )
@@ -76,12 +86,20 @@ def train(output, config):
         model.layers
     ):
         raise ValueError("Invalid rank, layer count or steps")
-    # Shared-KV blocks have no v_proj. Tune Q and output projections.
+    # LFM2 alternates attention and short convolution blocks, ending in a convolution.
+    keys = ["self_attn.q_proj", "self_attn.o_proj"]
+    if model.model_type == "lfm2":
+        keys = [
+            "self_attn.q_proj",
+            "self_attn.out_proj",
+            "conv.in_proj",
+            "conv.out_proj",
+        ]
     params = {
         "rank": rank,
         "scale": config.get("loraAlpha", 16) / rank,
         "dropout": 0.0,
-        "keys": ["self_attn.q_proj", "self_attn.o_proj"],
+        "keys": keys,
     }
     model.freeze()
     linear_to_lora_layers(model, layers, params)

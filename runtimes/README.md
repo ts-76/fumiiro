@@ -40,7 +40,7 @@ The validation command uses the actual chat template and checks the assistant pr
 
 History and logs are under `.arkor/local/`. Adapters are under `.arkor/local/JOB_ID/adapter/`. Closing the launcher stops active work. Interrupted runs are marked failed on restart. Keep these files private and out of Git. Remote GPU orchestration, R2 and hosted endpoint provisioning are outside this local implementation.
 
-## Gemma 4 E4B on Apple Silicon (MLX)
+## Training on Apple Silicon (MLX)
 
 Build the fork as above. Run the shell commands from its root on a Mac with Metal. The test uses a tiny random model. Only the download needs network access after installation. Keep the same model directory for training and inference. Use the TypeScript below in your project's `src/arkor/index.ts` and run the local launcher with `train` or `dev` from that project.
 
@@ -70,4 +70,28 @@ export const arkor = createArkor({
 });
 ```
 
-This trains text only. The 4-bit base stays frozen. LoRA targets the query and output projections in the last `numLayers` blocks (default 4). Gradient checkpointing defaults to on. Each step reads one row in file order, wrapping at the end. Omit `maxSteps` for one pass. Start with a short file, then test the longest row before a full run. Check the training log events for response tokens, seconds, gradient norm and peak MLX bytes. The output is an MLX adapter (`adapters.safetensors` and `adapter_config.json`). Use the same runtime to reload it.
+This trains text only. The 4-bit base stays frozen. LoRA targets projections in the last `numLayers` blocks (default 4). Gradient checkpointing defaults to on. Each step reads one row in file order, wrapping at the end. Omit `maxSteps` for one pass. Start with a short file, then test the longest row before a full run. Check the training log events for response tokens, seconds, gradient norm and peak MLX bytes. The output is an MLX adapter (`adapters.safetensors` and `adapter_config.json`). Use the same runtime to reload it.
+
+### Small Japanese models
+
+To try a smaller Japanese model, use one of these commands in place of the Gemma download above and set the TypeScript `model` to the same ID. When switching models, unset `ARKOR_MLX_MODEL_DIR` and use the per-model Hugging Face cache.
+
+```sh
+runtimes/.venv/bin/hf download LiquidAI/LFM2.5-1.2B-JP-202606-MLX-4bit --revision 90aac12667f814fb003a2ced67572af1c2a3c8f4 --local-dir .arkor/lfm
+export ARKOR_MLX_MODEL_DIR="$PWD/.arkor/lfm"
+
+runtimes/.venv/bin/hf download mlx-community/TinySwallow-1.5B-Instruct-4bit --revision b5198bc1d0eb53c9fe932b9a1b617e800af0e705 --local-dir .arkor/tinyswallow
+export ARKOR_MLX_MODEL_DIR="$PWD/.arkor/tinyswallow"
+```
+
+LFM2.5 has 16 blocks and TinySwallow has 28. LFM2.5 targets attention `q_proj` and `out_proj` plus convolution `in_proj` and `out_proj`. TinySwallow and Gemma target `q_proj` and `o_proj`. Validate the data with each tokenizer because token counts vary.
+
+### Compare loss before and after training
+
+Use the same checkpoint as the completed job. From the fork root, pass its directory and one or more held-out files.
+
+```sh
+runtimes/.venv/bin/python runtimes/evaluate_mlx.py /path/to/project/.arkor/local/JOB_ID /path/to/eval.jsonl
+```
+
+The command reports mean loss per supervised token for `base` and `adapter` using the training mask. Compare within a single tokenizer. Check style and factual accuracy on generated examples separately.

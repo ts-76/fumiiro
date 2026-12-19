@@ -17,3 +17,16 @@ export const SUPPORTED_MODELS = Object.freeze([
 ] as const);
 
 export type SupportedModel = (typeof SUPPORTED_MODELS)[number];
+
+export const MLX_MODELS = [
+  "mlx-community/gemma-4-E4B-it-4bit",
+  "LiquidAI/LFM2.5-1.2B-JP-202606-MLX-4bit",
+  "mlx-community/TinySwallow-1.5B-Instruct-4bit",
+] as const;
+export type MlxModel = (typeof MLX_MODELS)[number];
+export function isMlxModel(value: unknown): value is MlxModel {
+  return (
+    typeof value === "string" &&
+    (MLX_MODELS as readonly string[]).includes(value)
+  );
+}

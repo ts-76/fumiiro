@@ -7,7 +7,9 @@ from unittest.mock import patch
 
 import mlx.core as mx
 import mlx_worker
+from evaluate_mlx import evaluate
 from mlx import nn
+from mlx_lm.models import lfm2, qwen2
 from mlx_lm.models.gemma4 import Model, ModelArgs
 from mlx_lm.tuner.utils import load_adapters
 
@@ -35,9 +37,48 @@ def tiny_model():
     return model
 
 
+def lightweight_model(architecture):
+    mx.random.seed(1)
+    args = {
+        "model_type": architecture.__name__.split(".")[-1],
+        "vocab_size": 128,
+        "hidden_size": 64,
+        "num_hidden_layers": 2,
+        "intermediate_size": 128,
+        "num_attention_heads": 2,
+        "num_key_value_heads": 1,
+    }
+    if architecture is lfm2:
+        args.update(
+            max_position_embeddings=512,
+            norm_eps=1e-5,
+            conv_bias=False,
+            conv_L_cache=3,
+            block_dim=64,
+            block_multiple_of=32,
+            block_ffn_dim_multiplier=1.0,
+            block_auto_adjust_ff_dim=False,
+            layer_types=["full_attention", "conv"],
+        )
+    else:
+        args.update(rms_norm_eps=1e-6, tie_word_embeddings=True)
+    model = architecture.Model(architecture.ModelArgs(**args))
+    nn.quantize(model, bits=4, group_size=32)
+    return model
+
+
 class MLXTest(unittest.TestCase):
     def test_masked_loss_and_adapter_roundtrip(self):
-        model = tiny_model()
+        self.check_roundtrip(tiny_model)
+
+    def test_lfm2(self):
+        self.check_roundtrip(lambda: lightweight_model(lfm2))
+
+    def test_tiny_swallow(self):
+        self.check_roundtrip(lambda: lightweight_model(qwen2))
+
+    def check_roundtrip(self, make_model):
+        model = make_model()
         ids = list(range(75))
         labels = [-100] * 5 + ids[5:]
         inputs = mx.array([ids[:-1]])
@@ -48,6 +89,9 @@ class MLXTest(unittest.TestCase):
         self.assertAlmostEqual(
             mlx_worker.loss(model, inputs, targets).item(), reference.item(), places=5
         )
+        self.assertAlmostEqual(
+            evaluate(model, [(ids, labels)]), reference.item(), places=5
+        )
         with (
             tempfile.TemporaryDirectory() as tmp,
             patch.object(mlx_worker, "load_base", return_value=(model, None)),
@@ -56,9 +100,9 @@ class MLXTest(unittest.TestCase):
             mlx_worker.train(
                 Path(tmp), {"model": "tiny", "numLayers": 2, "maxSteps": 2}
             )
-            restored = load_adapters(tiny_model(), str(Path(tmp) / "adapter"))
+            restored = load_adapters(make_model(), str(Path(tmp) / "adapter"))
             self.assertTrue(mx.allclose(model(inputs), restored(inputs)).item())
-            self.assertFalse(mx.array_equal(model(inputs), tiny_model()(inputs)).item())
+            self.assertFalse(mx.array_equal(model(inputs), make_model()(inputs)).item())
 
 
 if __name__ == "__main__":
