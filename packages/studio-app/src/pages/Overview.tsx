@@ -16,7 +16,7 @@ import { fetchJobs, type Job } from "../lib/api";
 
 const RECENT_LIMIT = 5;
 
-export function Overview() {
+export function Overview({ local = false }: { local?: boolean } = {}) {
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,7 +69,7 @@ export function Overview() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <RunTraining />
+          <RunTraining local={local} />
         </CardContent>
       </Card>
 

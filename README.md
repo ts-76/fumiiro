@@ -1,3 +1,5 @@
+**Self-hosted fork** · [Run Studio, LoRA training and inference locally](runtimes/README.md). The original cloud workflow below is historical.
+
 <p align="center">
   <img src="assets/oddphin-rounded.png" alt="Oddphin, the Arkor mascot" width="96">
 </p>

@@ -1,0 +1,8 @@
+{
+  "name": "@arkor/local-example",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "arkor": "workspace:*"
+  }
+}

@@ -31,42 +31,50 @@ const TABS: NavTab[] = [
   },
 ];
 
-export function NavTabs({ route }: { route: Route }) {
+export function NavTabs({
+  route,
+  local = false,
+}: {
+  route: Route;
+  local?: boolean;
+}) {
   return (
     <nav aria-label="Primary" className="flex h-full items-end">
       <ul className="flex h-full items-end gap-1">
-        {TABS.map((tab) => {
-          const active = tab.match(route);
-          return (
-            <li key={tab.href} className="flex h-full items-stretch">
-              <a
-                href={tab.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "relative inline-flex items-center px-3 text-sm font-medium transition-colors",
-                  active
-                    ? "text-zinc-900 dark:text-zinc-100"
-                    : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100",
-                )}
-              >
-                <span
+        {TABS.filter((tab) => !local || tab.href !== "#/endpoints").map(
+          (tab) => {
+            const active = tab.match(route);
+            return (
+              <li key={tab.href} className="flex h-full items-stretch">
+                <a
+                  href={tab.href}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
-                    "rounded-md px-2 py-1.5",
-                    !active && "hover:bg-zinc-100 dark:hover:bg-zinc-900",
+                    "relative inline-flex items-center px-3 text-sm font-medium transition-colors",
+                    active
+                      ? "text-zinc-900 dark:text-zinc-100"
+                      : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100",
                   )}
                 >
-                  {tab.label}
-                </span>
-                {active ? (
                   <span
-                    aria-hidden
-                    className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-teal-500"
-                  />
-                ) : null}
-              </a>
-            </li>
-          );
-        })}
+                    className={cn(
+                      "rounded-md px-2 py-1.5",
+                      !active && "hover:bg-zinc-100 dark:hover:bg-zinc-900",
+                    )}
+                  >
+                    {tab.label}
+                  </span>
+                  {active ? (
+                    <span
+                      aria-hidden
+                      className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-teal-500"
+                    />
+                  ) : null}
+                </a>
+              </li>
+            );
+          },
+        )}
       </ul>
     </nav>
   );

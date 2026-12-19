@@ -335,7 +335,8 @@ export async function runDev(options: DevOptions = {}): Promise<void> {
           // block the server.
           void (async () => {
             try {
-              await persistStudioToken(studioToken);
+              if (!process.env.ARKOR_LOCAL_TOKEN)
+                await persistStudioToken(studioToken);
             } catch (err) {
               ui.log.warn(
                 `Could not write ${studioTokenPath()} (${

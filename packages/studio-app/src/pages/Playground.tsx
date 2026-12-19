@@ -55,6 +55,12 @@ export function Playground({
         if (cancelled) return;
         const completed = jobs.filter((j) => j.status === "completed");
         setJobs(completed);
+        if (
+          completed[0]?.config?.local === true &&
+          completed[0].config.model === "local:tiny"
+        ) {
+          setBaseModel("local:tiny");
+        }
         // Reconcile the current selection (which may have been seeded
         // from `initialAdapterId` via the URL) against what the server
         // actually has. If the URL pointed at a since-deleted run we'd
@@ -261,6 +267,11 @@ export function Playground({
           {mode === "base" ? (
             <BaseModelPicker
               value={baseModel}
+              tiny={jobs?.some(
+                (job) =>
+                  job.config?.local === true &&
+                  job.config.model === "local:tiny",
+              )}
               onChange={(m) => {
                 setBaseModel(m);
                 setMessages([]);

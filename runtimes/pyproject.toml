@@ -1,0 +1,7 @@
+[project]
+name = "arkor-local"
+version = "0.1.0"
+requires-python = ">=3.11,<3.13"
+dependencies = ["torch>=2.8,<3", "transformers>=5.5,<6", "peft>=0.19,<1","accelerate>=1.10,<2","safetensors>=0.6"]
+[project.optional-dependencies]
+cuda = ["bitsandbytes>=0.49"]

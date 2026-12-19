@@ -88,6 +88,20 @@ export function studioTokenPath(): string {
 }
 
 export async function readCredentials(): Promise<Credentials | null> {
+  const localToken = process.env.ARKOR_LOCAL_TOKEN;
+  if (localToken) {
+    const url = process.env.ARKOR_CLOUD_API_URL;
+    if (!url || !/^http:\/\/127\.0\.0\.1:\d+$/.test(url)) {
+      throw new Error("The local runtime requires a loopback API.");
+    }
+    return {
+      mode: "anon",
+      token: localToken,
+      orgSlug: "local",
+      anonymousId: "local",
+      arkorCloudApiUrl: url,
+    };
+  }
   const path = credentialsPath();
   if (!existsSync(path)) return null;
   try {

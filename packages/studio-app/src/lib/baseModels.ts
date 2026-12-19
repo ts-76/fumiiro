@@ -5,6 +5,8 @@
  */
 export const SUPPORTED_BASE_MODELS = ["unsloth/gemma-4-E4B-it"] as const;
 
-export type SupportedBaseModel = (typeof SUPPORTED_BASE_MODELS)[number];
+export type SupportedBaseModel =
+  | (typeof SUPPORTED_BASE_MODELS)[number]
+  | "local:tiny";
 
 export const DEFAULT_BASE_MODEL: SupportedBaseModel = SUPPORTED_BASE_MODELS[0];

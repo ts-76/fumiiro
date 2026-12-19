@@ -5,7 +5,9 @@
     "oxlint.config.ts",
     "CONTRIBUTING.md",
     "README.ja.md",
-    "docs/**"
+    "docs/**",
+    "packages/studio-app/src/**",
+    "packages/studio-app/index.html"
   ],
   "tasks": {
     "build": {

@@ -14,6 +14,9 @@ export function statePath(cwd: string = process.cwd()): string {
 export async function readState(
   cwd: string = process.cwd(),
 ): Promise<ArkorProjectState | null> {
+  if (process.env.ARKOR_LOCAL_TOKEN) {
+    return { orgSlug: "local", projectSlug: "local", projectId: "local" };
+  }
   const p = statePath(cwd);
   if (!existsSync(p)) return null;
   try {

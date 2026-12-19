@@ -63,6 +63,9 @@ export async function runTrainer(file?: string): Promise<void> {
   const { jobId } = await trainer.start();
   process.stdout.write(`Started job ${jobId}\n`);
   const result = await trainer.wait();
+  if (process.env.ARKOR_LOCAL_TOKEN && result.job.status !== "completed") {
+    throw new Error(result.job.error ?? result.job.status);
+  }
   process.stdout.write(
     `Job ${result.job.id} finished with status=${result.job.status}\n`,
   );

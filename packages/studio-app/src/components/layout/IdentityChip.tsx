@@ -43,7 +43,7 @@ export function IdentityChip({
       </span>
     );
   }
-  const modeLabel = creds.mode === "oauth" ? "oauth" : "anonymous";
+  const modeLabel = creds.mode === "anon" ? "anonymous" : creds.mode;
   const baseUrlLabel = formatBaseUrl(creds.baseUrl);
   return (
     <span

@@ -2,7 +2,7 @@ import { createParser, type EventSourceMessage } from "eventsource-parser";
 
 export interface Credentials {
   token: string;
-  mode: "oauth" | "anon";
+  mode: "oauth" | "anon" | "local";
   baseUrl: string;
   orgSlug: string | null;
   projectSlug: string | null;

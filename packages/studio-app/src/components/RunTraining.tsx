@@ -16,7 +16,7 @@ function appendCapped(prev: string, chunk: string): string {
   return next.length > MAX_LOG_LENGTH ? next.slice(-MAX_LOG_LENGTH) : next;
 }
 
-export function RunTraining() {
+export function RunTraining({ local = false }: { local?: boolean } = {}) {
   const [running, setRunning] = useState(false);
   const [log, setLog] = useState("");
   const [manifest, setManifest] = useState<ManifestResult | null>(null);
@@ -97,6 +97,11 @@ export function RunTraining() {
   }
 
   function stop() {
+    if (local) {
+      const id = /Started job ([a-f0-9]{32})/.exec(log)?.[1];
+      window.location.hash = id ? `#/jobs/${id}` : "#/jobs";
+      return;
+    }
     trainingAbortRef.current?.abort();
   }
 
@@ -154,16 +159,15 @@ export function RunTraining() {
           )}
         </div>
         <Button
-          // While `running`, the same button doubles as the abort
-          // affordance; clicking aborts the in-flight stream so the
-          // visible StopCircle icon actually does what the user
-          // expects. When idle, it kicks off a new run.
+          // Local jobs outlive the output stream. Cancel them from JobDetail.
           onClick={running ? stop : run}
           disabled={!running && !hasTrainer}
-          leadingIcon={running ? <StopCircle /> : <Play />}
+          leadingIcon={running && !local ? <StopCircle /> : <Play />}
         >
           {running
-            ? "Stop training"
+            ? local
+              ? "View jobs"
+              : "Stop training"
             : trainer
               ? `Run training: ${trainer.name}`
               : "Run training"}

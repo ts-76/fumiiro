@@ -60,6 +60,7 @@ interface StreamEventBase {
 }
 
 type StreamEvent =
+  | (StreamEventBase & { type: "training.cancelled" })
   | (StreamEventBase & { type: "training.started"; metadata?: unknown })
   | (StreamEventBase & {
       type: "training.log";
@@ -163,7 +164,7 @@ export function createTrainer(
   // Same list the `TrainerInput.model` type narrows to, enforced at run
   // time: the CLI path (`arkor build` / `arkor start`) bundles with esbuild
   // and never typechecks, so the compile-time guard alone cannot gate it.
-  if (!SUPPORTED_MODELS.includes(input.model)) {
+  if (input.model !== "local:tiny" && !SUPPORTED_MODELS.includes(input.model)) {
     throw new Error(
       `Unsupported model "${input.model}". This arkor release supports: ` +
         `${SUPPORTED_MODELS.join(", ")}. If the backend already accepts ` +
@@ -347,6 +348,14 @@ export function createTrainer(
         await callbacks.onCompleted?.({ job: startedJob, artifacts });
         return { terminal: true, artifacts };
       }
+      case "training.cancelled": {
+        startedJob = {
+          ...startedJob,
+          status: "cancelled",
+          completedAt: event.timestamp,
+        };
+        return { terminal: true, artifacts: [] };
+      }
       case "training.failed": {
         startedJob = {
           ...startedJob,
@@ -375,6 +384,12 @@ export function createTrainer(
     name: input.name,
 
     async start() {
+      if (
+        (input.dataset.type === "local" || input.model === "local:tiny") &&
+        !process.env.ARKOR_LOCAL_TOKEN
+      ) {
+        throw new Error("Local datasets require the self-hosted launcher");
+      }
       if (startedJob) return { jobId: startedJob.id };
       const client = await getClient();
       const state = await resolveProjectState(client);

@@ -1,0 +1,41 @@
+# Run Arkor on one machine
+
+This fork runs the existing TypeScript trainer, Hono Studio and a Python controller on loopback. It requires no Arkor account. The controller keeps one SQLite history per working directory and runs one training or inference process at a time. Use a trusted project only. Studio builds and executes the TypeScript entry point.
+
+## Start with the CPU example
+
+Use macOS or Linux with Node 24, pnpm 11 and uv. Run from the repository root.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+uv sync --project runtimes --locked --python 3.12
+cd examples/local
+../../runtimes/.venv/bin/python ../../runtimes/local.py dev
+```
+
+Open http://127.0.0.1:4000 and click **Run training**. Open **Jobs** to follow loss, cancel a running job or open a completed adapter in **Playground**. The example trains a randomly initialized tiny Llama on two samples with PEFT. It verifies the pipeline. Its output is meaningless as prose.
+
+Stop Studio before switching commands. From the same example directory, run training without the UI, then serve the completed job by ID. Set `ARKOR_INFERENCE_API_KEY` in your environment first.
+
+```sh
+../../runtimes/.venv/bin/python ../../runtimes/local.py train
+../../runtimes/.venv/bin/python ../../runtimes/local.py serve --adapter JOB_ID --port 8080
+```
+
+Send an authenticated POST to `http://127.0.0.1:8080/v1/chat/completions` using `Authorization: Bearer <key>`, `messages` and `max_tokens`. The selected job fixes the adapter. This minimal endpoint uses greedy decoding and loads the model per request. Streaming returns a single content frame on completion. Keep it on loopback.
+
+## Train from your own project
+
+Link this fork's built `packages/arkor` as your project's `arkor` dependency. Run the launcher above with your project as the working directory. Follow [the example](../examples/local/src/arkor/index.ts). The dataset must be a project-local JSONL file with one user and assistant pair per line, optionally preceded by a system message. Response-only training is the default. Long samples and unsupported options fail explicitly. Batch size is one. Dry runs cap training at two steps. Only the final adapter is saved.
+
+For `unsloth/gemma-4-E4B-it`, provision the Hugging Face cache in advance. The launcher runs offline. Use `uv sync --project runtimes --locked --python 3.12 --extra cuda` on a supported NVIDIA machine for 4-bit training. The Gemma GPU path is experimental. Check your data before allocating a GPU.
+
+```sh
+runtimes/.venv/bin/python runtimes/validate.py --tokenizer /path/to/tokenizer train.jsonl eval.jsonl
+runtimes/.venv/bin/python runtimes/test_local.py -v
+```
+
+The validation command uses the actual chat template and checks the assistant prefix and token limit. Run the tests from the repository root after building. The tests start Studio, train on CPU, replay events and reload an adapter through both inference routes.
+
+History and logs are under `.arkor/local/`. Adapters are under `.arkor/local/JOB_ID/adapter/`. Closing the launcher stops active work. Interrupted runs are marked failed on restart. Keep these files private and out of Git. Remote GPU orchestration, R2 and hosted endpoint provisioning are outside this local implementation.

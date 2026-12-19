@@ -282,8 +282,8 @@ export function buildStudioApp(options: StudioServerOptions) {
     const state =
       rawState && isStateUsableFor(rawState, creds) ? rawState : null;
     return c.json({
-      token,
-      mode: creds.mode,
+      token: process.env.ARKOR_LOCAL_TOKEN ? "" : token,
+      mode: process.env.ARKOR_LOCAL_TOKEN ? "local" : creds.mode,
       // Surface the credentials-derived URL (auth-time host) so the SPA
       // identity chip + any debugger that reads this endpoint reflects
       // the *actual* control plane the session talks to, not the
@@ -406,6 +406,19 @@ export function buildStudioApp(options: StudioServerOptions) {
     }
   };
 
+  if (process.env.ARKOR_LOCAL_TOKEN) {
+    app.post("/api/jobs/:id/cancel", async (c) => {
+      const id = c.req.param("id");
+      if (!/^[a-f0-9]{32}$/.test(id))
+        return c.json({ error: "Invalid job" }, 400);
+      const { token, baseUrl: origin } = await resolveCredentialsAndBaseUrl();
+      return fetch(`${origin}/v1/jobs/${id}/cancel`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    });
+  }
+
   app.post("/api/train", async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { file?: string };
     let trainFile: string | undefined;
@@ -435,6 +448,7 @@ export function buildStudioApp(options: StudioServerOptions) {
     }
     const args = [trainBinPath, "start"];
     if (trainFile) args.push(trainFile);
+    else if (process.env.ARKOR_LOCAL_TOKEN) args.push("src/arkor/index.ts");
     const child = spawn(process.execPath, args, {
       stdio: "pipe",
       cwd: trainCwd,

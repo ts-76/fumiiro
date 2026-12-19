@@ -26,7 +26,10 @@ export interface BlobDatasetSource {
   token?: string;
 }
 
-export type DatasetSource = HuggingfaceDatasetSource | BlobDatasetSource;
+export type DatasetSource =
+  | HuggingfaceDatasetSource
+  | BlobDatasetSource
+  | { type: "local"; path: string };
 
 /**
  * Wire shape sent to the cloud API's job-create endpoint. Internal: users
@@ -310,7 +313,7 @@ export interface TrainerInput {
   /** Human-readable run name; shown in Studio + Web UI. */
   name: string;
   /** Base model identifier. Narrowed to what cloud-api accepts today. */
-  model: SupportedModel;
+  model: SupportedModel | "local:tiny";
   /** Dataset source (HuggingFace name or blob URL). */
   dataset: DatasetSource;
   /** LoRA / quantisation knobs. */

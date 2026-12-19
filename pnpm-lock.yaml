@@ -237,6 +237,12 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
+  examples/local:
+    dependencies:
+      arkor:
+        specifier: workspace:*
+        version: link:../../packages/arkor
+
   packages/arkor:
     dependencies:
       '@arkor/cloud-api-client':

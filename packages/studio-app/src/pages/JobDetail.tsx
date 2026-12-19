@@ -17,7 +17,7 @@ import {
   CardTitle,
 } from "../components/ui/Card";
 import { StatusBadge } from "../components/ui/StatusBadge";
-import { fetchJobs, openJobEvents, type Job } from "../lib/api";
+import { apiFetch, fetchJobs, openJobEvents, type Job } from "../lib/api";
 import {
   formatDuration,
   NO_VALUE_PLACEHOLDER,
@@ -32,7 +32,7 @@ export function JobDetail({ jobId }: { jobId: string }) {
   const [advanced, setAdvanced] = useState(false);
   const [events, setEvents] = useState<EventEntry[]>([]);
   const [terminal, setTerminal] = useState<{
-    status: "completed" | "failed";
+    status: "completed" | "failed" | "cancelled";
     error?: string;
     artifacts: number;
     completedAt?: string;
@@ -270,6 +270,9 @@ export function JobDetail({ jobId }: { jobId: string }) {
         setTerminal({ status: "failed", artifacts: 0 });
       }
     });
+    es.addEventListener("training.cancelled", () =>
+      setTerminal({ status: "cancelled", artifacts: 0 }),
+    );
     es.addEventListener("end", () => es.close());
     es.addEventListener("error", () =>
       setEventErr("Event stream interrupted."),
@@ -378,6 +381,23 @@ export function JobDetail({ jobId }: { jobId: string }) {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          {isRunning && job?.config?.local === true && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                void apiFetch(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {
+                  method: "POST",
+                })
+                  .then((response) => {
+                    if (!response.ok) setEventErr("Could not cancel training.");
+                  })
+                  .catch(() => setEventErr("Could not cancel training."));
+              }}
+            >
+              Cancel training
+            </Button>
+          )}
           <Button
             variant="secondary"
             size="sm"

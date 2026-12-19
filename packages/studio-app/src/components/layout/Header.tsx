@@ -44,7 +44,7 @@ export function Header({
       </div>
 
       <div className="mx-auto flex h-10 w-full max-w-[1200px] items-end px-6">
-        <NavTabs route={route} />
+        <NavTabs route={route} local={creds?.mode === "local"} />
       </div>
     </header>
   );

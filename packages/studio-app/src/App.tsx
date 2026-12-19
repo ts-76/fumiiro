@@ -32,7 +32,7 @@ export function App() {
 
   return (
     <AppShell creds={creds} error={error} route={route}>
-      {route.kind === "home" && <Overview />}
+      {route.kind === "home" && <Overview local={creds?.mode === "local"} />}
       {route.kind === "jobs" && <JobsList />}
       {route.kind === "job" && <JobDetail jobId={route.id} />}
       {route.kind === "playground" && (

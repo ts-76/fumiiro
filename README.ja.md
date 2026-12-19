@@ -1,3 +1,5 @@
+**セルフホスト版** · [Studio、LoRA 学習、推論をローカルで試す](runtimes/README.ja.md)。以下はサービス終了前のクラウド版の資料です。
+
 <p align="center">
   <img src="assets/oddphin-rounded.png" alt="Arkor のマスコット Oddphin" width="96">
 </p>
