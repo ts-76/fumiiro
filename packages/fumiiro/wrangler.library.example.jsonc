@@ -1,0 +1,19 @@
+{
+  "name": "fumiiro",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "ai": { "binding": "AI" },
+  "vars": { "FUMIIRO_MODEL": "@cf/qwen/qwen3.8-27b" },
+  "r2_buckets": [
+    { "binding": "DOCUMENTS", "bucket_name": "fumiiro-documents" },
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fumiiro",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "vectorize": [{ "binding": "INDEX", "index_name": "fumiiro-style" }],
+}

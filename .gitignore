@@ -57,3 +57,4 @@ __pycache__/
 .wrangler/
 .dev.vars
 .dev.vars.*
+/packages/fumiiro/wrangler.library.jsonc

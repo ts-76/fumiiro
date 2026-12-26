@@ -1,6 +1,6 @@
 # Fumiiro Development Guide
 
-The active CLI and Cloudflare Worker live in `packages/fumiiro`. Run `node --test packages/fumiiro/worker.test.mjs` for offline API tests. Keep inference credentials out of the repository and use synthetic drafts in tests. The original packages and local MLX runtime remain available for compatibility.
+The active CLI and Cloudflare Worker live in `packages/fumiiro`. Run `node --test packages/fumiiro/*.test.mjs` for offline API tests. Keep inference credentials out of the repository and use synthetic drafts in tests. The original packages and local MLX runtime remain available for compatibility.
 
 ## Legacy Arkor development guide
 
