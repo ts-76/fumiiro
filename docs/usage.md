@@ -14,6 +14,20 @@ diff -u draft.md revised.md
 
 Both commands accept stdin. Use sections of at most 16,000 UTF-16 code units. The Worker accepts POST requests at `/v1/review` and `/v1/rewrite` with a valid Access session and JSON `{"text":"..."}`. Responses use the same JSON shape. The default model is [Qwen 3.8 27B](https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/). Model selection lives in the Worker configuration.
 
+## Reasoning effort
+
+Use `--effort` with `review`, `rewrite` or `polish` to change how much the model reasons for a single run. Over MCP, pass the same value as `effort`. This requires version 0.3.1 or later of both the CLI and the Worker. A 0.3.0 Worker ignores it.
+
+```sh
+fumiiro review --effort medium draft.md
+fumiiro rewrite --effort low draft.md > revised.md
+```
+
+- By default, `review` uses `low` with the standard model. `rewrite` and `polish` use the model's own default, which is the maximum, `xhigh`, for Qwen 3.8 27B.
+- Lower levels can save time and cost, but may follow your style less closely or raise less accurate review comments.
+- Accepted values are `low`, `medium`, `high` and `xhigh`. Support varies by model. Qwen 3.8 27B accepts `low`, `medium` and `xhigh`.
+- A section can take two to three minutes. If you see a timeout message, split the draft by heading or try `--effort low`.
+
 ## Reference documents
 
 For optional project-based retrieval, follow the [library setup](deployment.md#studio-and-reference-search) and use the commands below. Explicit file arguments skip publication filtering. Configured sync applies the source filters in fumiiro.jsonc. Replace sets the entire active collection. Previous versions remain stored. Everyone admitted by Access can manage all projects. The full configuration also supports Studio, preference learning and remote MCP. See [license](../LICENSE.md).

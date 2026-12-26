@@ -2,6 +2,7 @@
 import { showSkills } from "./skills-cli.ts";
 import { markdown } from "./markdown.ts";
 import { post } from "./api.ts";
+import { efforts } from "../shared/effort.ts";
 import { config, endpoint, init, login, studio, sync } from "./project.ts";
 import { readFile } from "node:fs/promises";
 
@@ -15,10 +16,10 @@ fumiiro init [--project NAME --folder DIR --published-only]
 fumiiro deploy|upgrade [--account ID --name NAME --email OWNER --dry-run --yes --bundle FILE]
 fumiiro context [--project NAME] [--purpose NAME] [--markdown] "topic"
 fumiiro profile [--project NAME] [--purpose NAME] [--markdown]
-fumiiro review|rewrite [--project NAME] [--purpose NAME] [FILE]
+fumiiro review|rewrite [--project NAME] [--purpose NAME] [--effort low|medium|high|xhigh] [FILE]
 fumiiro feedback --project NAME --purpose NAME [--skills NAME,NAME] EVENT_ID VARIANT accepted|edited|rejected
 fumiiro report --project NAME
-fumiiro evaluate|polish|cases [--project NAME] [FILE]
+fumiiro evaluate|polish|cases [--project NAME] [--effort LEVEL (polish)] [FILE]
 fumiiro analyze --project NAME [--dry-run | --yes] [ID...]
 fumiiro decision --project NAME ID [style|exclude]
 fumiiro suggest --project NAME
@@ -41,6 +42,7 @@ async function main() {
       project: { type: "string" },
       skills: { type: "string" },
       purpose: { type: "string" },
+      effort: { type: "string" },
       markdown: { type: "boolean" },
       replace: { type: "boolean" },
       "dry-run": { type: "boolean" },
@@ -56,10 +58,16 @@ async function main() {
     },
   });
   if (!task || values.help) return console.log(usage);
-  const { replace, "dry-run": dry, purpose, skills } = values;
+  const { replace, "dry-run": dry, purpose, skills, effort } = values;
   if (values.markdown && !["context", "profile"].includes(task))
     throw Error(usage);
   if (skills !== undefined && task !== "feedback") throw Error(usage);
+  if (
+    effort !== undefined &&
+    (!["review", "rewrite", "polish"].includes(task) ||
+      !efforts.some((level) => level === effort))
+  )
+    throw Error(usage);
   if (
     purpose !== undefined &&
     (![
@@ -208,7 +216,7 @@ async function main() {
   if (["evaluate", "polish", "cases"].includes(task)) {
     if (!project || args.length > 1) throw Error(usage);
     const draft = args[0] ? await readFile(args[0], "utf8") : await text(stdin);
-    return print(await post(task, { project, purpose, text: draft }));
+    return print(await post(task, { project, purpose, effort, text: draft }));
   }
   if (
     [
@@ -268,7 +276,7 @@ async function main() {
     );
   }
   const draft = args[0] ? await readFile(args[0], "utf8") : await text(stdin);
-  const result = await post(task, { project, purpose, text: draft });
+  const result = await post(task, { project, purpose, effort, text: draft });
   if (typeof result.text !== "string" || !result.text.trim())
     throw new Error("Empty response");
   if (result.sources?.length)

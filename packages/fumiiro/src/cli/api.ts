@@ -36,7 +36,7 @@ export async function post<K extends string>(
   if (response.status === 302 || response.status === 401)
     throw Error("Run cloudflared access login " + url.origin);
   if (!response.ok) {
-    const detail = [400, 404, 409].includes(response.status)
+    const detail = [400, 404, 409, 413, 502, 503, 504].includes(response.status)
       ? (await response.json().catch(() => null))?.error
       : null;
     throw new Error(

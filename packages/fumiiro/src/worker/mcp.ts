@@ -15,6 +15,7 @@ interface RpcRequest {
   };
 }
 import { catalog, skillNames } from "../shared/catalog.ts";
+import { efforts } from "../shared/effort.ts";
 import { resources, guide, manifests } from "./skills.ts";
 import { version } from "../shared/release.ts";
 const definitions: Record<string, [string, string[]]> = {
@@ -68,6 +69,16 @@ const tools = Object.entries(definitions).map(
           "evaluate",
         ].includes(name)
           ? { purpose: { type: "string", description: "用途別の方針名" } }
+          : {}),
+        ...(["review", "rewrite", "polish"].includes(name)
+          ? {
+              effort: {
+                type: "string",
+                enum: efforts,
+                description:
+                  "推論量。省略時は既定値。時間切れや急ぎの場合は low",
+              },
+            }
           : {}),
         ...(name === "writing_guide"
           ? {

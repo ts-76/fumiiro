@@ -11,6 +11,15 @@ export type Input<K extends Action> = InferOutput<(typeof schemas)[K]>;
 export type Operation<K extends Action = Action> = {
   [P in K]: { action: P; input: Input<P> };
 }[K];
+export interface Generation {
+  choices?: {
+    message?: { content?: string };
+    delta?: { content?: string | null };
+    finish_reason?: string | null;
+  }[];
+  response?: string;
+  error?: unknown;
+}
 export interface Env {
   CF_ACCESS_TEAM_DOMAIN: string;
   CF_ACCESS_AUD: string;
@@ -22,12 +31,12 @@ export interface Env {
     run(
       model: string,
       input: Record<string, unknown>,
-    ): Promise<{
-      data?: number[][];
-      answers?: Record<string, number | { type: string; noul: number }>;
-      choices?: { message?: { content?: string }; finish_reason?: string }[];
-      response?: string;
-    }>;
+    ): Promise<
+      Generation & {
+        data?: number[][];
+        answers?: Record<string, number | { type: string; noul: number }>;
+      }
+    >;
   };
 }
 export interface Context {

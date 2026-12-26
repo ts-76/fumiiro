@@ -1,7 +1,9 @@
 import type { Action, Operation, Env } from "./types.ts";
 import type { PreferenceOperation } from "./preferences.ts";
+import type { Effort } from "../shared/effort.ts";
 import { accessIdentity } from "./access.ts";
-import { classifier, judge, assess, generate } from "./clef.ts";
+import { classifier, judge, assess } from "./clef.ts";
+import { generate, GenerationError } from "./generate.ts";
 import { plan, classify, cases, suggest } from "./cases.ts";
 import { polish, preference } from "./polish.ts";
 import {
@@ -30,6 +32,10 @@ const tasks = new Map([
     "日本語の文章を用途に合わせて校正してください。参考文がある場合はその文体に寄せ、ない場合は原文の語調を維持してください。事実、順序、数値、推測、否定、見出し、コード、URL、フロントマター、Markdown記法を保ち、体験を補わず、修正後のMarkdownだけを返してください。",
   ],
 ]);
+
+// Finding issues needs less reasoning than rewriting in the author's voice.
+// Only the default model is known to accept this level.
+const reviewEffort: Record<string, Effort> = { "@cf/qwen/qwen3.8-27b": "low" };
 
 export default {
   async fetch(request: Request, env: Env) {
@@ -182,7 +188,7 @@ async function invoke(path: string, raw: unknown, env: Env): Promise<Response> {
         });
       return respond({
         model: judge,
-        ...(await polish(env, context, input.text, weights)),
+        ...(await polish(env, context, input.text, weights, input.effort)),
         ...references,
       });
     }
@@ -201,6 +207,8 @@ async function invoke(path: string, raw: unknown, env: Env): Promise<Response> {
             原稿: input.text,
           }
         : input.text,
+      input.effort ??
+        (action === "review" ? reviewEffort[env.FUMIIRO_MODEL] : undefined),
     );
     return Response.json(
       {
@@ -209,7 +217,9 @@ async function invoke(path: string, raw: unknown, env: Env): Promise<Response> {
       },
       { headers: { "Cache-Control": "no-store" } },
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof GenerationError)
+      return Response.json({ error: error.message }, { status: error.status });
     return new Response(null, { status: 502 });
   }
 }

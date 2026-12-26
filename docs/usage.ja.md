@@ -16,6 +16,20 @@ diff -u draft.md revised.md
 
 送信した本文はWorkers AIで処理され、利用料が発生する場合があります。既定モデルは [Qwen 3.8 27B](https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/) です。現時点ではプロンプトによる校正に対応します。
 
+### 推論量を選ぶ
+
+`review`、`rewrite`、`polish` は `--effort` でモデルの推論量をその回だけ変更できます。MCP では同じ値を `effort` に渡します。0.3.1 以降の CLI と Worker が必要です。0.3.0 の Worker はこの指定を無視します。
+
+```sh
+fumiiro review --effort medium draft.md
+fumiiro rewrite --effort low draft.md > revised.md
+```
+
+- 省略時、`review` は `low`（既定モデルの場合のみ）、`rewrite` と `polish` はモデルの既定値を使います。Qwen 3.8 27B の既定値は最大の `xhigh` です。
+- 値を下げると時間と費用を減らせることがありますが、文体の反映が弱まったり、指摘の精度が下がったりする場合があります。
+- 指定できる値は `low`、`medium`、`high`、`xhigh` です。対応する値はモデルごとに異なり、Qwen 3.8 27B は `low`、`medium`、`xhigh` に対応します。
+- 1節の処理に2〜3分かかることがあります。時間切れの案内が出た場合は、原稿を見出しごとに分けるか `--effort low` を試してください。
+
 ## 手元の文章を登録する
 
 対象リポジトリのルートで実行します。初期設定はローカルだけで完結し、Studio 側には最初の同期後にプロジェクトが表示されます。
@@ -57,7 +71,7 @@ fumiiro rewrite --project team draft.txt > revised.txt
 
 ## Clef で修正例を活用する
 
-0.3.0 では新しい Worker と D1 の `0005_outcome_skills.sql` までの適用 が必要です。CLI 管理の環境では対応する配布物で `fumiiro upgrade` を実行します。手動管理の環境では先に D1 のマイグレーションを適用します。既存の採用履歴は自動送信・一括分類されません。Workers AI の推論と Vectorize の読み書きには料金が発生する場合があります。
+0.3.0 以降では新しい Worker と D1 の `0005_outcome_skills.sql` までの適用 が必要です。CLI 管理の環境では対応する配布物で `fumiiro upgrade` を実行します。手動管理の環境では先に D1 のマイグレーションを適用します。既存の採用履歴は自動送信・一括分類されません。Workers AI の推論と Vectorize の読み書きには料金が発生する場合があります。
 
 ### 原稿の評価と校正
 

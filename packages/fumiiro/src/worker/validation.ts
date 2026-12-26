@@ -1,4 +1,5 @@
 import { skillNames } from "../shared/catalog.ts";
+import { efforts } from "../shared/effort.ts";
 import * as v from "valibot";
 const project = v.pipe(v.string(), v.regex(/^[a-zA-Z0-9_-]{1,64}$/));
 const content = (max: number) =>
@@ -10,11 +11,13 @@ const content = (max: number) =>
   );
 const text = content(16000);
 const purpose = v.optional(project);
+const effort = v.optional(v.picklist(efforts));
 const task = v.pipe(
   v.object({
     project: v.optional(project),
     text,
     purpose,
+    effort,
   }),
   v.check((x) => !x.purpose || !!x.project),
 );
@@ -37,7 +40,7 @@ export const schemas = {
     outcome: v.picklist(["accepted", "edited", "rejected"]),
   }),
   evaluate: v.object({ project, text, purpose }),
-  polish: v.object({ project, text, purpose }),
+  polish: v.object({ project, text, purpose, effort }),
   cases: v.object({ project, text }),
   suggest: scope,
   "analysis-plan": scope,

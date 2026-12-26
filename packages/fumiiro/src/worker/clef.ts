@@ -108,25 +108,3 @@ export async function assess(
     flags: Object.keys(probabilities).filter((k) => probabilities[k] < 0.6),
   };
 }
-
-export async function generate(env: Env, system: string, input: unknown) {
-  const output = await env.AI.run(env.FUMIIRO_MODEL, {
-    messages: [
-      { role: "system", content: system },
-      {
-        role: "user",
-        content: typeof input === "string" ? input : JSON.stringify(input),
-      },
-    ],
-    stream: false,
-  });
-  const choice = output?.choices?.[0];
-  const text = choice?.message?.content ?? output?.response;
-  if (
-    choice?.finish_reason === "length" ||
-    typeof text !== "string" ||
-    !text.trim()
-  )
-    throw Error("Incomplete generation");
-  return text.trim();
-}

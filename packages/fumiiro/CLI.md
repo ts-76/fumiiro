@@ -44,6 +44,17 @@ fumiiro polish draft.md
 
 Inference, embeddings, storage and queries can incur Cloudflare charges. Classification sends pairs and reasons to Workers AI in your configured account. D1 stores decisions and Vectorize stores embeddings of the before text for style examples. Exclusion immediately removes examples from retrieval via D1 filtering. Previously indexed vectors may remain stored. No model fine-tuning or automatic approval is performed.
 
+## Reasoning effort (0.3.1)
+
+Update the CLI and the Worker to 0.3.1 to use `--effort`. No D1 migration is required.
+
+```sh
+fumiiro review --effort medium draft.md
+fumiiro rewrite --effort low draft.md > revised.md
+```
+
+`review`, `rewrite` and `polish` accept `low`, `medium`, `high` and `xhigh`. Support varies by model. Lower levels can save time and cost, but may follow your style less closely. A long section can take two to three minutes. Split the draft by heading if you see a timeout message.
+
 ## Writing skills and outcomes (0.3.0)
 
 Upgrade the Worker and apply D1 migrations through 0005. Connect an Access-authenticated MCP client to `/mcp`. Hosts supporting Skills over MCP can load `fumiiro-writer`, `fumiiro-reviewer` and `fumiiro-learner` on demand. Tool-only clients can call `writing_guide` with the same name in `skill`. For local use, install the corresponding directory from the repository's `skills/` using your agent's skill manager.

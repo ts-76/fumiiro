@@ -4,14 +4,8 @@ type Example = Pair & { id: number; origin: string; probabilities: string };
 import { sql } from "drizzle-orm";
 import { database } from "./db.ts";
 import { embed } from "./library.ts";
-import {
-  classifier,
-  decide,
-  disposition,
-  intents,
-  generate,
-  judge,
-} from "./clef.ts";
+import { classifier, decide, disposition, intents, judge } from "./clef.ts";
+import { generate } from "./generate.ts";
 
 // Vector IDs are global within an index. Include the project and revision.
 async function projectKey(project: string) {
