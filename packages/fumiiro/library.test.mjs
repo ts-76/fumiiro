@@ -21,6 +21,12 @@ function fixture() {
       "utf8",
     ),
   );
+  db.exec(
+    readFileSync(
+      new URL("./migrations/0002_feedback.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   const store = new Map(),
     vectors = [],
     prompts = [];
@@ -32,7 +38,11 @@ function fixture() {
         return {
           bind(...args) {
             const s = db.prepare(sql);
-            return { first: () => s.get(...args), run: () => s.run(...args) };
+            return {
+              first: () => s.get(...args),
+              run: () => ({ meta: s.run(...args) }),
+              all: () => ({ results: s.all(...args) }),
+            };
           },
         };
       },
@@ -193,5 +203,60 @@ test("CLI sync, search and rewrite with synthetic files over loopback", async (t
   assert.deepEqual(
     JSON.parse(await run("search", "試作")).examples.map((e) => e.source),
     ["memo.md"],
+  );
+});
+
+test("manual choice, idempotent training, temporal validation and project isolation", async () => {
+  const { call, prompts, env } = fixture();
+  const post = async (route, input = {}) => {
+    const response = await call(route, { project: "demo", ...input });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  await post("configure", { instructions: "先に結論" });
+  const pair = { chosen: "そうです。", rejected: "そうだ。" };
+  assert.equal((await post("prefer", pair)).recorded, true);
+  assert.equal((await post("prefer", pair)).recorded, false);
+  for (let i = 1; i < 10; i++)
+    await post("prefer", { chosen: i + "です。", rejected: i + "だ。" });
+  const { model } = await post("train");
+  assert.equal(model.pairs, 10);
+  assert.equal(model.validation.correct, 2);
+  assert.equal((await post("train")).model.id, model.id);
+  assert.equal((await post("history")).revisions.length, 10);
+  assert.deepEqual((await post("projects")).projects, ["demo"]);
+  assert.equal((await post("profile", { project: "other" })).model, null);
+  const candidates = ["晴れだ。", "晴れです。"];
+  assert.equal((await post("rank", { candidates })).ranking[0].index, 1);
+  assert.equal(
+    (await call("rank", { project: "other", candidates })).status,
+    409,
+  );
+  await post("review", { text: "原稿" });
+  assert.match(prompts.at(-1)[0].content, /先に結論.*敬体/);
+  const rpc = async (method, params) =>
+    worker
+      .fetch(
+        new Request("https://example.org/mcp", {
+          method: "POST",
+          headers: { authorization: "Bearer test" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        }),
+        env,
+      )
+      .then((r) => r.json());
+  assert.equal((await rpc("initialize", {})).result.serverInfo.name, "fumiiro");
+  assert.equal(
+    (
+      await rpc("tools/call", {
+        name: "rank",
+        arguments: { project: "demo", candidates },
+      })
+    ).result.isError,
+    false,
+  );
+  assert.equal(
+    (await rpc("tools/call", { name: "activate" })).error.code,
+    -32602,
   );
 });

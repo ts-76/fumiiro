@@ -7,7 +7,12 @@ import { parseArgs } from "node:util";
 
 const usage = `fumiiro review|rewrite [--project NAME] [FILE]
 fumiiro sync --project NAME (--dry-run|--replace) FILE...
-fumiiro search --project NAME "query"`;
+fumiiro search --project NAME "query"
+fumiiro projects
+fumiiro profile|history|train|documents-list --project NAME
+fumiiro configure --project NAME "style instructions"
+fumiiro prefer --project NAME CHOSEN_FILE REJECTED_FILE [REASON]
+fumiiro rank --project NAME FILE FILE...`;
 
 async function post(route, payload) {
   const { FUMIIRO_ENDPOINT, FUMIIRO_TOKEN } = process.env;
@@ -53,6 +58,37 @@ async function main() {
   const { project, replace, "dry-run": dry } = values;
   if (project !== undefined && !/^[a-zA-Z0-9_-]{1,64}$/.test(project))
     throw new Error("Invalid project name");
+  if (task !== "sync" && (replace || dry)) throw new Error(usage);
+  if (
+    [
+      "projects",
+      "profile",
+      "history",
+      "train",
+      "configure",
+      "prefer",
+      "rank",
+      "documents-list",
+    ].includes(task)
+  ) {
+    if (task !== "projects" && !project) throw new Error(usage);
+    const payload = { project };
+    const read = (file) => readFile(file, "utf8");
+    if (task === "configure" && args.length === 1)
+      payload.instructions = args[0];
+    else if (task === "prefer" && [2, 3].includes(args.length)) {
+      payload.chosen = await read(args[0]);
+      payload.rejected = await read(args[1]);
+      payload.reason = args[2];
+    } else if (task === "rank" && args.length >= 2 && args.length <= 10)
+      payload.candidates = await Promise.all(args.map(read));
+    else if (args.length || ["rank", "prefer", "configure"].includes(task))
+      throw new Error(usage);
+    const result = await post(task, payload);
+    if (task === "rank")
+      for (const item of result.ranking) item.file = args[item.index];
+    return console.log(JSON.stringify(result, null, 2));
+  }
   if (task === "sync") {
     if (
       !project ||

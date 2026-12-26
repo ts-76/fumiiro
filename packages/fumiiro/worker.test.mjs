@@ -49,3 +49,35 @@ test("do not return truncated output or upstream errors", async () => {
     502,
   );
 });
+
+test("Studio requires no embedded credentials and only accepts same-origin MCP requests", async () => {
+  const response = await worker.fetch(new Request("https://example.org/"), {
+    FUMIIRO_TOKEN: "private-token",
+  });
+  const html = await response.text();
+  assert.ok(!html.includes("private-token"));
+  const nonce = html.match(/<script nonce="([^"]+)">/)[1];
+  assert.ok(
+    response.headers.get("content-security-policy").includes("nonce-" + nonce),
+  );
+  const script = html
+    .split('<script nonce="' + nonce + '">')[1]
+    .split("</script>")[0];
+  assert.doesNotThrow(() => new Function(script));
+  for (const [headers, status] of [
+    [{}, 401],
+    [
+      {
+        origin: "https://other.example",
+        authorization: "Bearer private-token",
+      },
+      403,
+    ],
+  ]) {
+    const denied = await worker.fetch(
+      new Request("https://example.org/mcp", { method: "POST", headers }),
+      { FUMIIRO_TOKEN: "private-token" },
+    );
+    assert.equal(denied.status, status);
+  }
+});
