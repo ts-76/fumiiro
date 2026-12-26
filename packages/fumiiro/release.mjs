@@ -1,4 +1,4 @@
-export const version = "0.1.0";
+export const version = "0.1.1";
 export const asset = "fumiiro-worker-" + version + ".json.gz";
 export const digest =
   typeof __FUMIIRO_DIGEST__ === "string" ? __FUMIIRO_DIGEST__ : null;

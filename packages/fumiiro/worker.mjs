@@ -3,7 +3,13 @@ import { actions, preferences, profile } from "./preferences.mjs";
 import { mcp } from "./mcp.mjs";
 import { safeParse } from "valibot";
 import { schemas } from "./validation.mjs";
-import { documentBody, stage, activate, search } from "./library.mjs";
+import {
+  embeddingModel,
+  documentBody,
+  stage,
+  activate,
+  search,
+} from "./library.mjs";
 const tasks = new Map([
   [
     "/v1/review",
@@ -35,6 +41,23 @@ export async function handleAuthorized(request, env, identity) {
     "application/json"
   )
     return new Response(null, { status: 415 });
+  if (path === "/v1/overview") {
+    let vectors = null;
+    try {
+      const info = await env.INDEX?.describe();
+      vectors = info?.vectorCount ?? info?.vectorsCount ?? null;
+    } catch {
+      // Index metadata is optional. Never block the document list on it.
+    }
+    return Response.json(
+      {
+        generation: env.FUMIIRO_MODEL ?? null,
+        embedding: env.INDEX ? embeddingModel : null,
+        vectors,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  }
   if (path === "/v1/session")
     return Response.json(identity, {
       headers: { "Cache-Control": "no-store" },

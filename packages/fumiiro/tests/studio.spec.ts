@@ -1,156 +1,111 @@
 import { expect, test, type Page } from "@playwright/test";
-async function enter(p: Page) {
-  const response = await p.goto("/");
+async function setup(page: Page, projects = ["writing", "notes"]) {
+  const calls: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/v1/")) calls.push(req.url().split("/v1/")[1]);
+  });
+  await page.route("**/v1/projects", (r) => r.fulfill({ json: { projects } }));
+  const response = await page.goto("/");
   expect(response?.headers()["content-security-policy"]).toContain(
     "frame-ancestors 'none'",
   );
-  const create = p
-    .getByRole("button", { name: /プロジェクトを(作成|追加)/ })
-    .first();
-  await create.click();
-  const name = "case-" + crypto.randomUUID();
-  await p.getByLabel("プロジェクト名").fill(name);
-  await p.getByRole("button", { name: "作成", exact: true }).click();
-  await expect(p.getByRole("combobox")).toHaveValue(name);
-  await expect(p.getByText("test@example.org")).toBeVisible();
-  return name;
+  return calls;
 }
-test("record, undo, train, retrain and isolate projects", async ({
-  page: p,
-}) => {
-  const errors: Error[] = [];
-  p.on("pageerror", (e) => errors.push(e));
-  p.on("dialog", (d) => d.accept());
-  const click = (name: string) =>
-    p.getByRole("button", { name, exact: true }).click();
-  await enter(p);
-  const draft = p.getByLabel("原稿", { exact: true }),
-    edited = p.getByLabel("修正版", { exact: true });
-  await draft.fill("試します。よろしくお願いします。");
-  await edited.fill("試す。");
-  await draft.fill("別の原稿です。");
-  await expect(p.getByRole("button", { name: "修正版を採用" })).toBeDisabled();
-  await draft.fill("試します。よろしくお願いします。");
-  await click("修正版を採用");
-  await click("好みの記録");
-  await click("取り消す");
-  await expect(p.getByText("記録を取り消しました。")).toBeVisible();
-  await click("推敲");
-  await click("原稿を採用");
-  await click("文体設定");
-  await p.getByLabel("文体方針").fill("句読点を控える");
-  await click("方針を保存");
-  await expect(p.getByText("方針を保存しました。")).toBeVisible();
-  await click("採用履歴から学習");
-  await expect(p.getByRole("button", { name: "再学習する" })).toBeDisabled();
-  await click("推敲");
-  await click("文体を比較");
-  await expect(p.getByText(/学習した好み/)).toBeVisible();
-  await edited.fill("試す。完了。");
-  await click("修正版を採用");
-  await click("好みの記録");
-  await click("再学習する");
-  await expect(p.getByText(/使用中のモデル.*2 ペア/)).toBeVisible();
-  await p.setViewportSize({ width: 390, height: 844 });
-  await click("Open navigation");
-  await click("推敲");
-  await expect(draft).toBeVisible();
-  expect(
-    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-  ).toBe(true);
-  await click("Open navigation");
-  await click("プロジェクトを追加");
-  await p.getByLabel("プロジェクト名").fill("other-" + crypto.randomUUID());
-  await click("作成");
-  await expect(draft).toHaveValue("");
-  expect(errors).toEqual([]);
+test("first sync guide has no creation form", async ({ page }) => {
+  const calls = await setup(page, []);
+  await expect(
+    page.getByText("fumiiro login http://127.0.0.1:8977", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("fumiiro sync --dry-run", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("input,textarea")).toHaveCount(0);
+  expect(calls).toEqual(["session", "projects"]);
 });
-test("review, rewrite and search use the active project", async ({ page }) => {
-  const draft = "この文を見直します。",
-    revised = "この文を推敲します。";
-  const calls: unknown[] = [];
-  for (const [action, json] of Object.entries({
-    review: { text: "語尾を確認", sources: ["example.md"] },
-    rewrite: { text: revised, sources: [] },
-    search: { examples: [{ source: "example.md", text: "参考文の一節" }] },
-  })) {
-    await page.route("**/v1/" + action, (route) => {
-      calls.push(route.request().postDataJSON());
-      return route.fulfill({ json });
-    });
-  }
-  const project = await enter(page);
-  const click = (name: string) =>
-    page.getByRole("button", { name, exact: true }).click();
-  await page.getByLabel("原稿", { exact: true }).fill(draft);
-  await click("レビュー");
-  await expect(page.getByText("語尾を確認")).toBeVisible();
-  await click("校正する");
-  await expect(page.getByLabel("修正版", { exact: true })).toHaveValue(revised);
-  await click("参考文");
-  await page.getByPlaceholder("似た表現を検索").fill("推敲");
-  await click("検索");
-  await expect(page.getByText("参考文の一節")).toBeVisible();
-  expect(calls).toEqual([
-    { project, text: draft },
-    { project, text: draft },
-    { project, text: "推敲" },
-  ]);
-  await click("推敲");
-  await expect(page.getByLabel("原稿", { exact: true })).toHaveValue(draft);
-});
-test("preview additions, retain existing files and explicitly remove one", async ({
-  page,
-}) => {
-  await enter(page);
-  page.on("dialog", (d) => d.accept());
-  const click = (name: string) =>
-    page.getByRole("button", { name, exact: true }).click();
-  await click("参考文");
-  const docs = new Map<
-    string,
-    { title: string; source: string; body: string; id: string }
-  >();
-  let ids: string[] = [];
-  await page.route("**/v1/documents", (route) => {
-    const d = route.request().postDataJSON();
-    docs.set(d.id, d);
-    return route.fulfill({ json: { id: d.id } });
-  });
-  await page.route("**/v1/activate", (route) => {
-    const d = route.request().postDataJSON();
-    expect(d.expected).toEqual(ids);
-    ids = d.ids;
-    return route.fulfill({ json: { documents: ids.length } });
-  });
-  await page.route("**/v1/documents-list", (route) =>
-    route.fulfill({
+test("read-only project metrics, source and history", async ({ page }) => {
+  const doc = {
+    id: "a".repeat(48),
+    source: "example.md",
+    chunks: 12,
+    indexed_at: "2026-01-01 01:23:45",
+  };
+  await page.route("**/v1/overview", (r) =>
+    r.fulfill({
       json: {
-        documents: ids.map((id) => ({
-          ...docs.get(id),
-          chunks: 1,
-          indexed_at: "2026-01-01 00:00:00",
-        })),
+        generation: "@cf/test/generation",
+        embedding: "@cf/test/embedding",
+        vectors: 134,
       },
     }),
   );
-  await page.route("**/v1/document", (route) =>
-    route.fulfill({ json: docs.get(route.request().postDataJSON().id) }),
+  await page.route("**/v1/documents-list", (r) =>
+    r.fulfill({
+      json: {
+        documents:
+          r.request().postDataJSON().project === "writing" ? [doc] : [],
+      },
+    }),
   );
-  for (const name of ["sample.md", "second.md"]) {
-    await page.getByLabel("参考文ファイル").setInputFiles({
-      name,
-      mimeType: "text/markdown",
-      buffer: Buffer.from("# 見本\nテスト用の本文"),
-    });
-    await expect(page.getByText(/追加 1 件/)).toBeVisible();
-    await click("変更を反映");
-    await expect(page.getByText(name, { exact: true })).toBeVisible();
-  }
-  expect(ids).toHaveLength(2);
-  expect(docs.get(ids[0])?.title).toBe("見本");
-  await page.getByRole("button", { name: "本文を見る" }).first().click();
-  await expect(page.getByText(/テスト用の本文/)).toBeVisible();
-  await page.getByRole("button", { name: "対象から外す" }).first().click();
-  await expect(page.getByText(/検索対象\s+1 件/)).toBeVisible();
+  await page.route("**/v1/document", (r) =>
+    r.fulfill({ json: { ...doc, body: "参考文の本文", title: "サンプル" } }),
+  );
+  const calls = await setup(page);
+  await expect(page.getByText("@cf/test/generation")).toBeVisible();
+  await expect(page.getByText("134")).toBeVisible();
+  await expect(page.getByRole("meter")).toHaveAttribute("value", "12");
+  await page.getByRole("button", { name: "参考文書一覧" }).click();
+  await page.locator("summary").click();
+  await expect(page.getByText("参考文の本文")).toBeVisible();
+  await page.getByText("採用履歴", { exact: true }).click();
+  await expect(page.getByText(/採用履歴 · 0 件/)).toBeVisible();
+  await page.getByRole("combobox").selectOption("notes");
+  await expect(page.getByText("検索対象の文書はありません。")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("combobox")).toHaveValue("notes");
+  await page.getByText("CLIで追加", { exact: true }).click();
+  await expect(page.getByText(/fumiiro init --project/).first()).toBeVisible();
+  expect([...new Set(calls)].sort()).toEqual([
+    "document",
+    "documents-list",
+    "history",
+    "overview",
+    "profile",
+    "projects",
+    "session",
+  ]);
+});
+test("local D1 records, optional Vectorize and narrow screens", async ({
+  page,
+}) => {
+  const project = "case-" + crypto.randomUUID();
+  const res = await page.request.post("/v1/prefer", {
+    headers: { Origin: "http://127.0.0.1:8977" },
+    data: {
+      project,
+      chosen: "こちらを採用します。",
+      rejected: "不採用です。よろしくお願いします。",
+    },
+  });
+  expect(res.ok()).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page, [project]);
+  await expect(page.getByText("取得不可")).toBeVisible();
+  const fits = async () =>
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  await fits();
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.getByText("採用履歴", { exact: true }).click();
+  await page.locator("summary").click();
+  await expect(
+    page.getByText("不採用です。よろしくお願いします。"),
+  ).toBeVisible();
+  await fits();
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.getByText("CLIで追加", { exact: true }).click();
+  await expect(page.getByText("CLIでプロジェクトを追加")).toBeVisible();
+  await fits();
 });

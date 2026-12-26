@@ -68,3 +68,31 @@ test("MCP requires authorization and rejects cross-origin requests", async () =>
     assert.equal(denied.status, status);
   }
 });
+
+test("overview is protected and exposes only model names and index size", async () => {
+  const req = () =>
+    new Request("https://example.org/v1/overview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+  const env = {
+    FUMIIRO_MODEL: "current",
+    INDEX: { describe: async () => ({ vectorCount: 0, secret: "hidden" }) },
+  };
+  assert.equal((await worker.fetch(req(), env)).status, 401);
+  const r = await handleAuthorized(req(), env);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await r.json(), {
+    generation: "current",
+    embedding: "@cf/baai/bge-m3",
+    vectors: 0,
+  });
+  env.INDEX.describe = async () => {
+    throw Error("unavailable");
+  };
+  assert.equal(
+    (await (await handleAuthorized(req(), env)).json()).vectors,
+    null,
+  );
+});

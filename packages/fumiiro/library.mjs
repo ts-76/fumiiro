@@ -1,7 +1,7 @@
 import { documentId } from "./document-id.mjs";
 import { and, eq, sql } from "drizzle-orm";
 import { database, documents, library } from "./db.mjs";
-const embeddingModel = "@cf/baai/bge-m3";
+export const embeddingModel = "@cf/baai/bge-m3";
 
 export function sections(body) {
   const chunks = [];
