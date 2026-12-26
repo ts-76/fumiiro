@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test:studio": "pnpm build && playwright test -c tests/playwright.config.ts",
     "prepare:deploy": "node scripts/prepare-deploy.ts",
+    "render:media": "node media/render.ts",
     "package:cli": "pnpm build && node scripts/package-cli.ts && node scripts/verify-package.ts",
     "deploy:basic": "pnpm prepare:deploy basic && cd dist/basic && cf deploy --prebuilt --no-provision",
     "deploy:library": "pnpm prepare:deploy library && cd dist/library && cf deploy --prebuilt --no-provision"

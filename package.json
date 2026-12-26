@@ -10,9 +10,9 @@
     "typecheck": "pnpm --filter fumiiro typecheck",
     "test:studio": "pnpm --filter fumiiro test:studio",
     "package:cli": "pnpm --filter fumiiro package:cli",
-    "format": "oxfmt --write packages/fumiiro/src packages/fumiiro/routes packages/fumiiro/scripts packages/fumiiro/tests",
-    "format:check": "oxfmt --check packages/fumiiro/src packages/fumiiro/routes packages/fumiiro/scripts packages/fumiiro/tests",
-    "lint": "oxlint packages/fumiiro/src packages/fumiiro/scripts packages/fumiiro/routes packages/fumiiro/tests",
+    "format": "oxfmt --write packages/fumiiro/src packages/fumiiro/routes packages/fumiiro/scripts packages/fumiiro/tests packages/fumiiro/media/*.ts",
+    "format:check": "oxfmt --check packages/fumiiro/src packages/fumiiro/routes packages/fumiiro/scripts packages/fumiiro/tests packages/fumiiro/media/*.ts",
+    "lint": "oxlint packages/fumiiro/src packages/fumiiro/scripts packages/fumiiro/routes packages/fumiiro/tests packages/fumiiro/media",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {

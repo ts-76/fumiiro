@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>Fumiiro 紹介動画</title>
+<!-- 各フレームは seek(秒) だけで決まる。文章と点数は fumiiro 0.3.0 の実出力（media/README.md を参照）。 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=M+PLUS+1+Code:wght@400;500&display=block">
+<style>
+:root{--paper:#f5f7f7;--ink:#161a1b;--sub:#5b6567;--line:#cfd6d7;--red:#d23a1e}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1920px;height:1080px;overflow:hidden;background:var(--paper);color:var(--ink);font-family:"Zen Kaku Gothic New",sans-serif;font-feature-settings:"palt"}
+.scene{position:absolute;inset:0;visibility:hidden}
+.scene>*{position:absolute}
+.m{font-family:"Shippori Mincho",serif;font-weight:500;font-feature-settings:normal}
+.c{font-family:"M PLUS 1 Code",monospace;font-feature-settings:normal}
+.red{color:var(--red)}
+.sub{color:var(--sub)}
+h2{font-size:76px;font-weight:700;line-height:1.3;letter-spacing:.01em;left:140px;top:96px;white-space:nowrap}
+.note{left:140px;bottom:64px;font-size:26px;color:var(--sub)}
+.ch{display:inline-block;white-space:pre}
+/* 1 */
+#say{left:140px;top:340px;font-size:134px;line-height:1.45;white-space:nowrap}
+#label{left:146px;top:236px;font-size:38px;color:var(--sub);font-weight:500;white-space:nowrap}
+#label2{left:146px;top:236px;font-size:38px;color:var(--red);font-weight:700;white-space:nowrap}
+#but,#same{left:146px;top:840px;font-size:58px;font-weight:700;white-space:nowrap}
+#same{font-size:50px}
+#old,#new{position:absolute;left:0;top:0}
+#slot{position:relative;display:inline-block;width:900px;height:1.45em;vertical-align:top}
+#strike{position:absolute;left:-12px;top:-4px;width:572px;height:194px;overflow:visible}
+/* 2 */
+#flood{position:absolute;inset:0;background:var(--red);visibility:hidden;transform-origin:50% 0}
+#tag{left:140px;top:300px;font-size:168px;line-height:1.4;color:#fff;font-weight:700;white-space:nowrap}
+#name{left:146px;top:826px;color:#fff;display:flex;align-items:center;gap:30px;font-size:62px;font-weight:700}
+#what{left:146px;top:930px;color:#fff;font-size:38px;font-weight:500}
+/* 3 */
+#term{left:140px;top:250px;width:1640px;height:466px;background:#fff;border:2px solid var(--line);border-radius:14px;padding:38px 46px}
+#cmd{font-size:32px}
+#log{font-size:25px;line-height:1.6;color:var(--sub);margin-top:16px;white-space:pre}
+#out{font-size:41px;line-height:1.62;margin-top:20px}
+#srcs{left:140px;top:752px;width:1640px;display:grid;grid-template-columns:1fr 1.22fr 1fr;gap:28px}
+.src{border-top:4px solid var(--ink);padding-top:18px}
+.src .c{font-size:25px;color:var(--sub)}
+.src p{font-size:30px;line-height:1.4;font-weight:500;margin-top:6px}
+.src .m{font-size:40px;margin-top:8px;font-weight:700}
+/* 4 */
+.row{left:140px;width:1640px;height:138px;border-top:2px solid var(--line);display:grid;grid-template-columns:330px 1fr 380px 130px;align-items:center;column-gap:24px}
+.row .k{font-size:34px;font-weight:700}
+.row .m{font-size:37px;white-space:nowrap}
+.row .why{font-size:28px;color:var(--sub);line-height:1.45}
+.row .n{font-size:82px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;line-height:1}
+#ring{left:1626px;top:236px;width:220px;height:170px;overflow:visible}
+#ret{left:140px;top:876px;font-size:54px;font-weight:700;white-space:nowrap}
+/* 5 */
+.pair{left:140px;width:1640px;height:190px;border-top:2px solid var(--line)}
+.pair>*{position:absolute;white-space:nowrap}
+.pair .b{left:0;top:36px;font-size:33px;color:var(--sub)}
+.pair .a{left:0;top:98px;font-size:35px;font-weight:500}
+.pair .ok{right:0;top:58px;font-size:44px;font-weight:700}
+.pair svg{right:-42px;top:26px;width:170px;height:130px;overflow:visible}
+#cand{left:1100px;top:122px;width:680px;text-align:right;font-size:34px;color:var(--sub);font-weight:500}
+#only{left:140px;top:876px;font-size:54px;font-weight:700}
+/* 6 */
+#end1{left:140px;top:286px;font-size:136px;font-weight:700;line-height:1.45;white-space:nowrap}
+#facts{left:1210px;top:318px;font-size:38px;font-weight:500;line-height:1.5}
+#facts span{display:block;border-top:2px solid var(--line);padding:22px 0;width:570px}
+#inst{left:140px;top:826px;font-size:46px;background:var(--ink);color:#fff;border-radius:12px;padding:26px 40px;white-space:nowrap}
+#gh{left:900px;top:852px;font-size:46px;font-weight:700}
+#end2{left:140px;top:120px;display:flex;align-items:center;gap:26px;font-size:72px;font-weight:700}
+#play{position:absolute;left:1610px;top:52px;width:170px;height:170px;display:none}
+path.pen{fill:none;stroke:var(--red);stroke-linecap:round;stroke-linejoin:round}
+</style>
+<body>
+<section class="scene" id="s1">
+  <p id="label">AI で校正した、記事の結び</p>
+  <p id="label2">自分の記事を手本にして、もう一度</p>
+  <p id="say" class="m"><span>興味のある方は、</span><br><span>ぜひ試して</span><span id="slot"><span id="old">ほしい。</span><span id="new" class="red"></span><svg id="strike" viewBox="0 0 640 217"><path class="pen" stroke-width="11" d="M6 122C120 104 210 126 330 110S520 116 628 100"/></svg></span></p>
+  <p id="but">正しい。でも、自分ならこう書かない。</p>
+  <p id="same">同じ原稿、同じモデル。<span class="red">足したのは、自分の記事から作った手本。</span></p>
+  <p class="note">どちらも fumiiro rewrite の実際の出力。結びの一文を抜粋</p>
+</section>
+<div id="flood"></div>
+<section class="scene" id="s2">
+  <p id="tag" class="m"><span>過去の自分が、</span><br><span>赤を入れる。</span></p>
+  <p id="name"><svg width="84" height="84" viewBox="0 0 40 40"><rect width="40" height="40" rx="10" fill="#fff"/><path d="M9 32 27 12M13 27C9 10 23 7 32 7Q32 27 13 27" fill="none" stroke="#d23a1e" stroke-width="2.5"/></svg>Fumiiro（文色）</p>
+  <p id="what">自分の記事を手本に、日本語の原稿を校正するツール</p>
+</section>
+<section class="scene" id="s3">
+  <h2>手本にした記事まで、わかる。</h2>
+  <div id="term"><p id="cmd" class="c"></p>
+    <p id="log" class="c">Sources: ["fc05ca035fa161.md","e26b9150b98fea.md","cc09b11a1bc6ee.md"]
+Revisions: [87,57,85]</p>
+    <p id="out" class="m"></p></div>
+  <div id="srcs">
+    <div class="src"><p class="c">fc05ca035fa161.md</p><p>AI時代の歩き方 2026</p></div>
+    <div class="src"><p class="c">e26b9150b98fea.md</p><p>「このプロジェクトだけ見て」ができる<br>ghqワークスペース設計</p><p class="m red" id="quote">「ぜひ使ってみてください！」</p></div>
+    <div class="src"><p class="c">cc09b11a1bc6ee.md</p><p>Skillづくりを楽にする。</p></div>
+  </div>
+  <p class="note">実際の出力。待ち時間は省略。記事名と引用は動画用に補足</p>
+</section>
+<section class="scene" id="s4">
+  <h2>直さないほうがいい文は、直さない。</h2>
+  <div class="row"><p class="k">原文</p><p class="m">追加することから始めていきましょう。</p><p class="why"></p><p class="n">88</p></div>
+  <div class="row"><p class="k">案1　最小限</p><p class="m">追加することから始めます。</p><p class="why">意味と語調が基準未満</p><p class="n">79</p></div>
+  <div class="row"><p class="k">案2　簡潔に</p><p class="m">追加します。</p><p class="why">原文を上回らない</p><p class="n">84</p></div>
+  <div class="row"><p class="k">案3　語り口</p><p class="m">追加することから始めましょう。</p><p class="why">原文を上回らない</p><p class="n">79</p></div>
+  <svg id="ring" viewBox="0 0 220 170"><path class="pen" stroke-width="9" d="M150 22C70 4 14 44 16 88S70 156 128 150 210 108 204 70 150 14 84 26"/></svg>
+  <p id="ret">3案とも原文に届かなければ、<span class="red">原文のまま返す。</span></p>
+  <p class="note">fumiiro polish の実際の判定。各案の末尾を抜粋、点数は四捨五入</p>
+</section>
+<section class="scene" id="s5">
+  <h2>直した跡が、次の手本になる。</h2>
+  <p id="cand">Git の修正履歴から候補 27 件</p>
+  <div class="pair"><p class="b m">もっとも、ツールを入れるだけではエージェントがどれを使えばいいか迷ってしまいます。</p><p class="a m"><b class="red">ただ、</b>ツールを入れた<b class="red">だけでは、</b>エージェントはどれを使えばいいか迷ってしまいます。</p><p class="ok">承認</p><svg viewBox="0 0 170 130"><path class="pen" stroke-width="7" d="M116 16C54 4 12 34 12 68S54 120 98 116 160 84 156 54 114 10 64 20"/></svg></div>
+  <div class="pair"><p class="b m">中身はざっくりこんな構成です（以前使っていたディレクトリも含めています）。</p><p class="a m"><b class="red">ディレクトリ構成は次のとおりです</b>（以前使っていたものも含めています）。</p><p class="ok">承認</p><svg viewBox="0 0 170 130"><path class="pen" stroke-width="7" d="M112 18C50 8 10 38 14 70S58 122 102 114 162 80 154 50 108 12 60 22"/></svg></div>
+  <div class="pair"><p class="b m">Docker Sandboxesは更新が速く、コマンドやオプションが変わる可能性があります。</p><p class="a m">Docker Sandboxesは更新が速い<b class="red">ため</b>、コマンドやオプションが変わる可能性があります。</p><p class="ok sub">見送り</p></div>
+  <p id="only">学習に送るのは、<span class="red">自分で承認した修正だけ。</span></p>
+  <p class="note">候補は実際の記事の修正履歴から。承認の操作はイメージ</p>
+</section>
+<section class="scene" id="s6">
+  <p id="end1" class="m">過去の自分が、<br><span class="red">赤を入れる。</span></p>
+  <p id="facts"><span>自分の Cloudflare で動く</span><span>CLI・Studio・MCP に対応</span><span>オープンソース（MIT）</span></p>
+  <p id="end2"><svg width="96" height="96" viewBox="0 0 40 40"><rect width="40" height="40" rx="10" fill="#161a1b"/><path d="M9 32 27 12M13 27C9 10 23 7 32 7Q32 27 13 27" fill="none" stroke="#fff" stroke-width="2.5"/></svg>Fumiiro</p>
+  <p id="inst" class="c">npm install -g fumiiro</p>
+  <p id="gh">github.com/ts-76/fumiiro</p>
+</section>
+<svg id="play" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#d23a1e"/><path d="M40 29 73 50 40 71Z" fill="#fff"/></svg>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const clamp=x=>Math.min(1,Math.max(0,x));
+const out=x=>1-(1-clamp(x))**4;             // 入り
+const io=x=>{x=clamp(x);return x<.5?8*x**4:1-(2-2*x)**4/2}; // 画面内の移動
+const p=(t,a,d,f=out)=>f((t-a)/d);
+const split=(el,s,cls)=>[...s].map(c=>{const e=document.createElement("span");e.className="ch"+(cls?" "+cls:"");e.textContent=c;el.append(e);return e});
+const rise=(e,k,y=26)=>{e.style.opacity=k;e.style.transform=k<1?`translateY(${(1-k)*y}px)`:"none"};
+const pen=(path,k)=>{const n=path.getTotalLength();path.style.strokeDasharray=n;path.style.strokeDashoffset=n*(1-k);path.style.opacity=k>0?1:0};
+const news=split($("#new"),"みてください！");
+const CMD="$ fumiiro rewrite --project articles-for-zenn draft.md";
+const OUT=[["本記事では、個人開発において作成したツールを"],["紹介します。",1],["複数のリポジトリを横断して作業を行う際の煩雑さを解消することを"],["目的としています。",1],["興味のある方は、ぜひ試して"],["みてください！",1]];
+const outs=OUT.flatMap(([s,r])=>split($("#out"),s,r?"red":""));
+outs.forEach(e=>e.style.display="inline");
+const rows=$$(".row"),pairs=$$(".pair");
+rows.forEach((r,i)=>r.style.top=250+i*146+"px");
+pairs.forEach((r,i)=>r.style.top=250+i*200+"px");
+const S=window.S={s1:[0,15.3],s2:[15,20.5],s3:[20,28],s4:[27.5,35.5],s5:[35,43],s6:[42.5,50]};
+window.DURATION=50;
+window.seek=t=>{
+  for(const id in S){const[a,b]=S[id];$("#"+id).style.visibility=t>=a&&t<b?"visible":"hidden"}
+  // 場面の退場は次の場面の頭 0.35 秒で行う
+  const leave=(id,at)=>{const k=p(t,at,.3,io);$("#"+id).style.opacity=1-k};
+  // 1 結びの一文 → 朱入れ
+  $("#label").style.opacity=1-p(t,7.2,.3);
+  rise($("#label2"),p(t,7.5,.5));
+  const b=p(t,1.875,.5);rise($("#but"),b);if(t>7.1)$("#but").style.opacity=1-p(t,7.1,.3);
+  pen($("#strike path"),p(t,8.75,.45,io));
+  $("#old").style.opacity=1-.999*p(t,9.7,.3);
+  $("#strike").style.opacity=1-p(t,9.7,.3);
+  news.forEach((e,i)=>{const k=p(t,10+i*.09,.32);e.style.opacity=k;e.style.transform=k<1?`translateY(${(1-k)*-22}px) rotate(${(1-k)*-5}deg)`:"none"});
+  rise($("#same"),p(t,11.25,.5));
+  // 朱の一面
+  const f=$("#flood"),up=p(t,14.75,.5,io),dn=p(t,20,.5,io);
+  f.style.visibility=up>0&&dn<1?"visible":"hidden";
+  f.style.clipPath=dn>0?`inset(0 0 ${dn*100}% 0)`:`inset(${(1-up)*50}% 0 ${(1-up)*50}% 0)`;
+  const tg=$$("#tag span");rise(tg[0],p(t,15.2,.5),40);rise(tg[1],p(t,15.65,.5),40);
+  rise($("#name"),p(t,16.4,.5));rise($("#what"),p(t,16.7,.5));
+  $("#s2").style.clipPath=`inset(0 0 ${dn*100}% 0)`;
+  // 3 手本の表示
+  $("#cmd").textContent=CMD.slice(0,2+Math.floor((CMD.length-2)*clamp((t-20.7)/1.2)));
+  $('#log').style.opacity=t>=22?1:0;
+  outs.forEach((e,i)=>e.style.opacity=clamp((t-22.2-i*.008)/.15));
+  $$(".src").forEach((e,i)=>rise(e,p(t,23.4+i*.09,.45)));
+  rise($("#quote"),p(t,24.4,.5),14);
+  leave("s3",27.35);
+  // 4 直さない判断
+  rows.forEach((r,i)=>{rise(r,p(t,27.75+(i?.45+i*.16:0),.45));
+    if(i){const d=p(t,30.1+i*.22,.4);r.style.color=d>0?`color-mix(in srgb,var(--ink),#8b9597 ${d*100}%)`:"";r.querySelector(".why").style.opacity=d}});
+  rise($("#s4 h2"),p(t,27.6,.45));
+  pen($("#ring path"),p(t,31.4,.6,io));
+  rise($("#ret"),p(t,32.1,.5));
+  leave("s4",34.85);
+  // 5 修正履歴
+  rise($("#s5 h2"),p(t,35.1,.45));rise($("#cand"),p(t,35.5,.45));
+  pairs.forEach((r,i)=>{rise(r,p(t,35.6+i*.2,.45));
+    const ok=r.querySelector(".ok");ok.style.opacity=p(t,37.5+i*.625,.25);
+    const c=r.querySelector("path");if(c)pen(c,p(t,37.55+i*.625,.4,io));
+    if(i==2)for(const e of r.querySelectorAll(".a,.b"))e.style.opacity=1-.45*p(t,38.75,.3)});
+  rise($("#only"),p(t,39.6,.5));
+  leave("s5",42.35);
+  // 6 締め
+  [["#end2",42.6],["#end1",42.85],["#facts",43.6],["#inst",44.4],["#gh",44.6]].forEach(([s,a])=>rise($(s),p(t,a,.5)));
+};
+window.ready=(async()=>{const all=document.body.textContent;
+  await Promise.all(['500 40px "Shippori Mincho"','700 40px "Shippori Mincho"','400 40px "Zen Kaku Gothic New"','500 40px "Zen Kaku Gothic New"','700 40px "Zen Kaku Gothic New"','400 40px "M PLUS 1 Code"'].map(f=>document.fonts.load(f,all+CMD)));
+  await document.fonts.ready;seek(0);return document.fonts.check('700 40px "Shippori Mincho"',all)})();
+// ブラウザーで直接開いたときのプレビュー: film.html?play または ?t=12.5
+const q=new URLSearchParams(location.search);
+ready.then(()=>{if(q.has("t"))seek(+q.get("t"));if(q.has("play")){const s=performance.now();(function f(){seek((performance.now()-s)/1000%DURATION);requestAnimationFrame(f)})()}});
+</script>
+</body>
+</html>

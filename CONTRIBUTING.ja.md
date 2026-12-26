@@ -14,6 +14,7 @@ Node.js 24 と pnpm 11 を使います。ルートで `pnpm install --frozen-loc
 | [src/studio](packages/fumiiro/src/studio/) | React と Astryx のダッシュボード |
 | [routes](packages/fumiiro/routes/) | Void の HTTP ルート |
 | [migrations](packages/fumiiro/migrations/) | D1 の変更履歴 |
+| [media](packages/fumiiro/media/) | README のヘッダー画像と紹介動画の書き出し |
 | [scripts](packages/fumiiro/scripts/) | スキルの取り込み、ビルド、配布物の検証 |
 | [tests](packages/fumiiro/tests/) | Node の単体テスト、Playwright、ローカル用の代替実装 |
 | [skills](skills/) | ローカル導入と MCP 配信で共有する公式スキル |

@@ -14,6 +14,7 @@ The active product is in [packages/fumiiro](packages/fumiiro/). Use strict, eras
 | [src/studio](packages/fumiiro/src/studio/) | React and Astryx dashboard |
 | [routes](packages/fumiiro/routes/) | Void HTTP routes |
 | [migrations](packages/fumiiro/migrations/) | D1 schema changes |
+| [media](packages/fumiiro/media/) | Source for the README header and introduction video |
 | [scripts](packages/fumiiro/scripts/) | Skill bundling, packaging and release verification |
 | [tests](packages/fumiiro/tests/) | Node unit tests, Playwright and local fixtures |
 | [skills](skills/) | Official skills shared by local installation and MCP |

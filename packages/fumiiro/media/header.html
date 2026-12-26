@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>Fumiiro ヘッダー画像</title>
+<!-- 1600x640。?lang=en で英語版 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@500;700&display=block">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1600px;height:640px;overflow:hidden;background:#d23a1e;color:#fff;font-family:"Zen Kaku Gothic New",sans-serif;font-feature-settings:"palt"}
+body>*{position:absolute}
+.m{font-family:"Shippori Mincho",serif;font-feature-settings:normal}
+#brand{left:84px;top:70px;display:flex;align-items:center;gap:20px;font-size:40px;font-weight:700}
+h1{left:80px;top:168px;font-size:104px;line-height:1.36;font-weight:700;white-space:nowrap}
+#what{left:84px;bottom:76px;font-size:30px;font-weight:700;white-space:nowrap}
+#sheet{right:0;top:0;width:740px;height:640px;background:#f5f7f7;color:#161a1b;padding:104px 0 0 70px;clip-path:polygon(56px 0,100% 0,100% 100%,0 100%)}
+#sheet p{font-size:26px;color:#5b6567;font-weight:700}
+#sheet .m{font-size:48px;line-height:1.5;color:#161a1b;font-weight:500;margin:8px 0 0;white-space:nowrap}
+#sheet s{text-decoration:none;position:relative;color:#5b6567}
+#sheet svg{position:absolute;left:-6px;top:0;width:206px;height:72px;overflow:visible}
+#sheet div{padding-left:36px}
+#sheet div+div{margin-top:56px}
+b{color:#d23a1e;font-weight:700}
+</style>
+<body>
+<p id="brand"><svg width="58" height="58" viewBox="0 0 40 40"><rect width="40" height="40" rx="10" fill="#fff"/><path d="M9 32 27 12M13 27C9 10 23 7 32 7Q32 27 13 27" fill="none" stroke="#d23a1e" stroke-width="2.5"/></svg>Fumiiro</p>
+<h1 class="m" data-en="Your past self,&lt;br&gt;holding&lt;br&gt;the red pen.">過去の自分が、<br>赤を入れる。</h1>
+<p id="what" data-en="Japanese writing review, guided by your own articles">自分の記事を手本に、日本語の原稿を校正する</p>
+<section id="sheet">
+  <div><p data-en="Reviewed by AI">AI で校正した結び</p><p class="m">興味のある方は、<br>ぜひ試して<s>ほしい。<svg viewBox="0 0 232 81"><path d="M3 47C44 40 80 48 122 42S190 44 226 38" fill="none" stroke="#d23a1e" stroke-width="5" stroke-linecap="round"/></svg></s></p></div>
+  <div><p data-en="With your articles as reference">自分の記事を手本にすると</p><p class="m">興味のある方は、<br>ぜひ試して<b>みてください！</b></p></div>
+</section>
+<script>
+if(new URLSearchParams(location.search).get("lang")==="en"){document.documentElement.lang="en";for(const e of document.querySelectorAll("[data-en]"))e.innerHTML=e.dataset.en;const h=document.querySelector("h1");h.style.fontSize="88px";h.style.lineHeight="1.2"}
+window.ready=(async()=>{const a=document.body.textContent;await Promise.all(['500 40px "Shippori Mincho"','700 40px "Shippori Mincho"','500 40px "Zen Kaku Gothic New"','700 40px "Zen Kaku Gothic New"'].map(f=>document.fonts.load(f,a)));await document.fonts.ready})();
+</script>
+</body>
+</html>
