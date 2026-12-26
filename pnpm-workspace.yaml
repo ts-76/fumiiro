@@ -36,3 +36,5 @@ allowBuilds:
   rolldown: true
   esbuild: true
   workerd: true
+  # void 経由の依存。Fumiiro は D1 を使うため、ネイティブビルドは不要。
+  better-sqlite3: false
