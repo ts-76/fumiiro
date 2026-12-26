@@ -1,0 +1,38 @@
+packages:
+  - "."
+  - "packages/*"
+
+catalog:
+  "@astryxdesign/core": "0.7.35"
+  "@astryxdesign/theme-neutral": "0.7.35"
+  "@cloudflare/workers-types": "5.20261223.1"
+  "@cloudflare/vite-plugin": "2.2.1"
+  "@playwright/test": "^1.50.0"
+  "@stylexjs/stylex": "^0.19.2"
+  "@types/node": "^24"
+  "@types/react": "^19.0.0"
+  "@types/react-dom": "^19.0.0"
+  "@vitejs/plugin-react": "^6.4.0"
+  "drizzle-orm": "^0.45.0"
+  "esbuild": "0.28.2"
+  "jose": "^6.1.0"
+  "jsonc-parser": "3.3.1"
+  "lucide-react": "1.96.0"
+  "oxfmt": 0.52.0
+  "oxlint": 1.66.0
+  "react": "^19.0.0"
+  "react-dom": "^19.0.0"
+  "typescript": "^5"
+  "valibot": "^1.1.0"
+  "vite": "^8.4.2"
+  "void": "1.20.0"
+  "cf": "1.4.0"
+  "yaml": "2.9.1"
+
+minimumReleaseAge: 1440
+trustPolicy: no-downgrade
+blockExoticSubdeps: true
+allowBuilds:
+  rolldown: true
+  esbuild: true
+  workerd: true

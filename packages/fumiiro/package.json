@@ -1,0 +1,53 @@
+{
+  "name": "fumiiro",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "fumiiro": "./cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test tests/unit/*.test.mjs",
+    "build": "node scripts/build-skills.ts && cf build",
+    "dev": "node scripts/build-skills.ts && cf dev",
+    "typecheck": "tsc --noEmit",
+    "test:studio": "pnpm build && playwright test -c tests/playwright.config.ts",
+    "prepare:deploy": "node scripts/prepare-deploy.ts",
+    "package:cli": "pnpm build && node scripts/package-cli.ts && node scripts/verify-package.ts",
+    "deploy:basic": "pnpm prepare:deploy basic && cd dist/basic && cf deploy --prebuilt --no-provision",
+    "deploy:library": "pnpm prepare:deploy library && cd dist/library && cf deploy --prebuilt --no-provision"
+  },
+  "dependencies": {
+    "jose": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "@astryxdesign/core": "catalog:",
+    "@astryxdesign/theme-neutral": "catalog:",
+    "@stylexjs/stylex": "catalog:",
+    "lucide-react": "catalog:",
+    "valibot": "catalog:",
+    "drizzle-orm": "catalog:",
+    "jsonc-parser": "catalog:",
+    "yaml": "catalog:"
+  },
+  "devDependencies": {
+    "cf": "catalog:",
+    "@cloudflare/vite-plugin": "catalog:",
+    "void": "catalog:",
+    "vite": "catalog:",
+    "typescript": "catalog:",
+    "@playwright/test": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "esbuild": "catalog:",
+    "@types/node": "catalog:",
+    "@cloudflare/workers-types": "catalog:"
+  },
+  "imports": {
+    "#skills": {
+      "types": "./scripts/skill-source.ts",
+      "node": "./scripts/skill-source.ts",
+      "default": "./skills.generated.mjs"
+    }
+  }
+}

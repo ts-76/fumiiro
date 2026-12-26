@@ -1,0 +1,33 @@
+{
+  "name": "fumiiro-root",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fumiiro": "node packages/fumiiro/src/cli/index.ts",
+    "build": "pnpm --filter fumiiro build",
+    "dev": "pnpm --filter fumiiro dev",
+    "test": "pnpm --filter fumiiro test",
+    "typecheck": "pnpm --filter fumiiro typecheck",
+    "test:studio": "pnpm --filter fumiiro test:studio",
+    "package:cli": "pnpm --filter fumiiro package:cli",
+    "format": "oxfmt --write packages/fumiiro/src packages/fumiiro/routes packages/fumiiro/scripts packages/fumiiro/tests",
+    "format:check": "oxfmt --check packages/fumiiro/src packages/fumiiro/routes packages/fumiiro/scripts packages/fumiiro/tests",
+    "lint": "oxlint packages/fumiiro/src packages/fumiiro/scripts packages/fumiiro/routes packages/fumiiro/tests",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "oxfmt": "catalog:",
+    "oxlint": "catalog:",
+    "cf": "catalog:",
+    "vite": "catalog:",
+    "@cloudflare/vite-plugin": "catalog:"
+  },
+  "packageManager": "pnpm@11.13.1+sha512.b2fc7683b8a6525414e7d13e1ba28caaddde96bf66ec540bfaeb7e702b81f3e0be4d1f295edf7f9fe0396740a8dce4509c582ddf79891f4543fea32d37645f25",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.17.0 || 24.18.0",
+      "onFail": "warn"
+    }
+  }
+}

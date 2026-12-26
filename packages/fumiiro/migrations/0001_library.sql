@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS documents (
+  project TEXT NOT NULL,
+  id TEXT NOT NULL,
+  source TEXT NOT NULL,
+  chunks INTEGER NOT NULL,
+  indexed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (project, id)
+);
+CREATE TABLE IF NOT EXISTS library (
+  project TEXT PRIMARY KEY,
+  ids TEXT NOT NULL CHECK(json_valid(ids)),
+  synced_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

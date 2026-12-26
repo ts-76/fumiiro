@@ -1,0 +1,23 @@
+// Deploy to Cloudflare runs cf build from the repository root, bypassing package scripts.
+import { execFileSync } from "node:child_process";
+import { cp, readFile, rm, writeFile } from "node:fs/promises";
+import { defineConfig } from "vite";
+import config from "./cloudflare.config.ts";
+
+export default defineConfig({
+  builder: {
+    async buildApp(builder) {
+      const output = ".cloudflare/output/v1";
+      await rm(output, { recursive: true, force: true });
+      execFileSync("pnpm", ["--filter", "fumiiro", "build"], {
+        stdio: "inherit",
+      });
+      await cp("packages/fumiiro/" + output, output, { recursive: true });
+      const path = output + "/workers/default/worker.config.json";
+      const worker = JSON.parse(await readFile(path, "utf8"));
+      await writeFile(path, JSON.stringify({ ...worker, ...config.worker }));
+      // Void already built the client and Worker together in the package.
+      builder.environments.client.isBuilt = true;
+    },
+  },
+});
