@@ -36,7 +36,7 @@ test("init and dry-run are offline; hidden, excluded, scheduled and unpublished 
   write("docs/private.md", input.replace("true", "false"));
   write(
     "offline.mjs",
-    'globalThis.fetch=()=>{throw Error("Unexpected network")}',
+    'import net from "node:net";net.Socket.prototype.connect=()=>{throw Error("Unexpected network")};globalThis.fetch=net.Socket.prototype.connect',
   );
   const call = (...args) =>
     execFileSync(

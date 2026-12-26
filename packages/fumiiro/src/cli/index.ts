@@ -276,6 +276,8 @@ async function main() {
     );
   }
   const draft = args[0] ? await readFile(args[0], "utf8") : await text(stdin);
+  if (process.stderr.isTTY)
+    console.error("処理しています。長い原稿では数分かかることがあります。");
   const result = await post(task, { project, purpose, effort, text: draft });
   if (typeof result.text !== "string" || !result.text.trim())
     throw new Error("Empty response");
