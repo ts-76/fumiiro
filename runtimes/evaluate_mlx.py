@@ -7,22 +7,9 @@ from pathlib import Path
 
 os.environ["HF_HUB_OFFLINE"] = "1"
 
-import mlx.core as mx
 from chatml import examples
 from mlx_lm.tuner.utils import load_adapters
-from mlx_worker import load_base, loss
-
-
-def evaluate(model, rows):
-    total = tokens = 0
-    for ids, labels in rows:
-        inputs = mx.array([ids[:-1]])
-        target = mx.array([[label for label in labels[1:] if label != -100]])
-        total += loss(model, inputs, target).item() * target.size
-        tokens += target.size
-    if not tokens:
-        raise ValueError("No supervised tokens")
-    return total / tokens
+from mlx_worker import evaluate, load_base
 
 
 def main():

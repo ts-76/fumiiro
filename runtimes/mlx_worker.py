@@ -3,6 +3,8 @@
 import json
 import math
 import os
+import random
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -72,6 +74,30 @@ def loss(model, inputs, targets):
     )
 
 
+def evaluate(model, rows):
+    total = tokens = 0
+    for ids, labels in rows:
+        inputs = mx.array([ids[:-1]])
+        target = mx.array([[label for label in labels[1:] if label != -100]])
+        total += loss(model, inputs, target).item() * target.size
+        tokens += target.size
+    if not tokens:
+        raise ValueError("No supervised tokens")
+    return total / tokens
+
+
+def score_epoch(output, model, valid, epoch):
+    model.eval()
+    metric = evaluate(model, valid)
+    if not math.isfinite(metric):
+        raise ValueError("Nonfinite validation loss")
+    print("SCORE", epoch, metric, flush=True)
+    (output / f"eval-{epoch}.json").write_text(
+        json.dumps({"epoch": epoch, "loss": metric})
+    )
+    return metric
+
+
 def train(output, config):
     model, tokenizer = load_base(config)
     rows = list(examples(config, tokenizer))
@@ -86,6 +112,14 @@ def train(output, config):
         model.layers
     ):
         raise ValueError("Invalid rank, layer count or steps")
+    order = list(range(len(rows)))
+    scores = {}
+    validation = config.get("validationSource")
+    if validation:
+        if config.get("dryRun") or steps % len(rows):
+            raise ValueError("Validation requires complete epochs")
+        valid = list(examples({**config, "datasetSource": validation}, tokenizer))
+        score_epoch(output, model, valid, 0)
     # LFM2 alternates attention and short convolution blocks, ending in a convolution.
     keys = ["self_attn.q_proj", "self_attn.o_proj"]
     if model.model_type == "lfm2":
@@ -121,7 +155,11 @@ def train(output, config):
     value_grad = nn.value_and_grad(model, loss)
     for step in range(steps):
         start = time.monotonic()
-        ids, labels = rows[step % len(rows)]
+        epoch, offset = divmod(step, len(rows))
+        if validation and offset == 0:
+            order = list(range(len(rows)))
+            random.Random(42 + epoch).shuffle(order)
+        ids, labels = rows[order[offset]]
         targets = [label for label in labels[1:] if label != -100]
         if not targets:
             raise ValueError("No supervised tokens")
@@ -156,7 +194,20 @@ def train(output, config):
             ),
             flush=True,
         )
-    directory = output / "adapter"
+        if validation and offset + 1 == len(rows):
+            number = epoch + 1
+            save_adapter(output / f"epoch-{number}", model, config, params, layers)
+            scores[number] = score_epoch(output, model, valid, number)
+            model.train()
+    if validation:
+        best = min(scores, key=scores.get)
+        shutil.copytree(output / f"epoch-{best}", output / "adapter")
+        print("BEST", best, output)
+    else:
+        save_adapter(output / "adapter", model, config, params, layers)
+
+
+def save_adapter(directory, model, config, params, layers):
     directory.mkdir()
     weights = dict(tree_flatten(model.trainable_parameters()))
     if not weights or not any(

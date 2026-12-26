@@ -1,5 +1,6 @@
 """Small, offline Metal test. Run with the mlx extra installed."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,6 +77,33 @@ class MLXTest(unittest.TestCase):
 
     def test_tiny_swallow(self):
         self.check_roundtrip(lambda: lightweight_model(qwen2))
+
+    def test_selects_best_trained_epoch_and_preserves_baseline(self):
+        ids = list(range(16))
+        rows = [(ids, [-100] * 5 + ids[5:])]
+        config = {
+            "model": "tiny",
+            "numLayers": 2,
+            "maxSteps": 3,
+            "validationSource": {"path": "eval.jsonl"},
+        }
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(mlx_worker, "load_base", return_value=(lightweight_model(qwen2), None)),
+            patch.object(mlx_worker, "examples", side_effect=[rows, rows]) as examples,
+            patch.object(mlx_worker, "evaluate", side_effect=[0.1, 0.4, 0.2, 0.3]),
+        ):
+            output = Path(tmp)
+            mlx_worker.train(output, config)
+            self.assertEqual(examples.call_args.args[0]["datasetSource"], config["validationSource"])
+            for epoch, expected in enumerate([0.1, 0.4, 0.2, 0.3]):
+                metric = json.loads((output / f"eval-{epoch}.json").read_text())
+                self.assertEqual(metric, {"epoch": epoch, "loss": expected})
+            for filename in ("adapter_config.json", "adapters.safetensors"):
+                self.assertEqual(
+                    (output / "adapter" / filename).read_bytes(),
+                    (output / "epoch-2" / filename).read_bytes(),
+                )
 
     def check_roundtrip(self, make_model):
         model = make_model()

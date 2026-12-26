@@ -95,3 +95,17 @@ runtimes/.venv/bin/python runtimes/evaluate_mlx.py /path/to/project/.arkor/local
 ```
 
 学習時のマスクを使い、対象トークンあたりの平均損失を学習前（`base`）と学習後（`adapter`）で出力します。トークナイザーの違うモデル間では値を直接比較できません。文体や事実関係は生成結果でも確認してください。
+
+## MLX で複数周学習し、検証損失で選ぶ
+
+フォークのルートから実行します。`data/` に学習用の `train.jsonl` と検証用の `eval.jsonl` を ChatML 形式で置きます。出力先には新しいディレクトリを指定してください。
+
+```sh
+ARKOR_MLX_MODEL_DIR="$PWD/.arkor/tinyswallow" \
+  runtimes/.venv/bin/python runtimes/retrain_mlx.py data .arkor/run-01 \
+  --model mlx-community/TinySwallow-1.5B-Instruct-4bit --epochs 3 --layers 8
+```
+
+入力を出力先へコピーし、各周で学習順を固定シードでシャッフルします。任意の `manifest.json` に `model`、`trainRows`、`evalRows` がある場合は、指定したモデルとファイルの行数に一致するか確認します。
+
+学習前の評価は `eval-0.json`、各周の結果は `eval-N.json` と `epoch-N/` に保存します。学習後の検証損失が最も低い周を `adapter/` にコピーします。これは Studio のジョブ履歴には登録されません。オプションは `retrain_mlx.py --help` で確認できます。
