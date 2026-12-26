@@ -1,0 +1,53 @@
+# Using Fumiiro
+
+[README](../README.md) · [Deployment](deployment.md) · [日本語](usage.ja.md)
+
+Run these examples with the installed CLI. From the repository root, you can substitute `node packages/fumiiro/src/cli/index.ts` for `fumiiro`.
+
+## Review and rewrite
+
+```sh
+fumiiro review draft.md
+fumiiro rewrite draft.md > revised.md
+diff -u draft.md revised.md
+```
+
+Both commands accept stdin. Use sections of at most 16,000 UTF-16 code units. The Worker accepts POST requests at `/v1/review` and `/v1/rewrite` with a valid Access session and JSON `{"text":"..."}`. Responses use the same JSON shape. The default model is [Qwen 3.8 27B](https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/). Model selection lives in the Worker configuration.
+
+## Reference documents
+
+For optional project-based retrieval, follow the [library setup](deployment.md#studio-and-reference-search) and use the commands below. Explicit file arguments skip publication filtering. Configured sync applies the source filters in fumiiro.jsonc. Replace sets the entire active collection. Previous versions remain stored. Everyone admitted by Access can manage all projects. The full configuration also supports Studio, preference learning and remote MCP. See [license](../LICENSE.md).
+
+```sh
+fumiiro sync --project team --dry-run guide.md memo.txt
+fumiiro sync --project team --replace guide.md memo.txt
+fumiiro search --project team "meeting notes"
+fumiiro review --project team draft.txt
+fumiiro rewrite --project team draft.txt > revised.txt
+```
+
+## Studio and preferences
+
+With the full configuration and all D1 migrations through 0005 applied, open the Worker root and sign in with Cloudflare Access. Studio is a read-only dashboard for models, active documents, Vectorize counts and preference history. Follow the CLI guide to sync a new project, then refresh Studio. Use the CLI to set instructions, sync examples and compare drafts. Access to the write APIs is unchanged. Record only explicit human choices. Both texts and the reason are stored in D1.
+
+```sh
+fumiiro configure --project team "Concise, polite announcements"
+fumiiro prefer --project team chosen.txt rejected.txt
+fumiiro train --project team
+fumiiro rank --project team first.txt second.txt
+fumiiro history --project team
+```
+
+A pairwise logistic model learns eight Japanese writing features from up to 1,000 recent pairs. At ten informative pairs it reports agreement on the newest fifth before fitting the final weights on all informative pairs. Ranking scores are relative. Review and rewrite receive the strongest tendencies as hints. This does not change the underlying language model.
+
+## Agent Skills
+
+The [official skills](../skills/) are the source for both local installation and the authenticated Worker. The build includes each SKILL.md and its listed reference. [Skills over MCP](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills) clients can load them without installing files. For tool-only clients use `writing_guide` with `skill` set to `fumiiro-writer`, `fumiiro-reviewer` or `fumiiro-learner`. For optional third-party recommendations use `recommend_skills` or `fumiiro skills`. No third-party skill is bundled or executed by Fumiiro.
+
+## Remote MCP
+
+Connect an MCP client to `/mcp` with Streamable HTTP (JSON responses) and a current Access session via the cf-access-token header or approved Access service credentials. Read-only tools include projects, profile, search, review, rewrite, history, rank, evaluate, polish, analysis-plan, decision, cases and suggest. The feedback, prefer, train and classify tools write data. See the [CLI guide](../packages/fumiiro/CLI.md) for the Clef workflow, costs and manual review.
+
+## Local Git revision collection
+
+From a client repository, run `fumiiro revisions --project team --folder docs --branch main install`. Add `--published-only` for documents marked as published in front matter. Use the same options for each action. Hooks collect local candidate pairs after commits, merges and rewrites. Review with `list`, use `approve ID` or `skip ID`, then `send` to transmit only approved pairs. Training remains explicit. Use `uninstall` to remove managed hooks. See the [workflow](usage.ja.md) for filtering and retention details.

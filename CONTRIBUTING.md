@@ -1,5 +1,9 @@
 # Developing Fumiiro
 
+## Development
+
+Use Node.js 24 and pnpm 11. Run `pnpm install --frozen-lockfile`, then `pnpm dev`. Run `pnpm check` for type checking, unit tests and a build.
+
 The active product is in [packages/fumiiro](packages/fumiiro/). Use strict, erasable TypeScript on Node 24 and mark type-only imports with `import type`.
 
 | Directory | Responsibility |
