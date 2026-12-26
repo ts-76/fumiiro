@@ -12,6 +12,8 @@ const item = v.object({
 });
 const responses = {
   overview: v.object({
+    judge: v.optional(v.string()),
+    classifier: v.optional(v.string()),
     generation: v.nullable(v.string()),
     embedding: v.nullable(v.string()),
     vectors: v.nullable(v.number()),
@@ -26,6 +28,9 @@ const responses = {
   profile: v.object({
     total: v.number(),
     pending: v.number(),
+    analyzed: v.optional(v.number()),
+    examples: v.optional(v.number()),
+    uncertain: v.optional(v.number()),
     instructions: v.string(),
     model: v.nullable(item),
   }),
@@ -34,6 +39,9 @@ const responses = {
     revisions: v.array(
       v.object({
         id: v.number(),
+        disposition: v.optional(
+          v.nullable(v.picklist(["style", "review", "exclude"])),
+        ),
         chosen: v.string(),
         rejected: v.string(),
         reason: v.string(),

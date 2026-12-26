@@ -43,7 +43,7 @@ For retrieval, configure a private R2 bucket (`DOCUMENTS`), D1 database (`DB`) a
 
 ## Studio and preferences
 
-With the full configuration and both D1 migrations applied, open the Worker root and sign in with Cloudflare Access. Studio is a read-only dashboard for models, active documents, Vectorize counts and preference history. Follow the CLI guide to sync a new project, then refresh Studio. Use the CLI to set instructions, sync examples and compare drafts. Access to the write APIs is unchanged. Record only explicit human choices. Both texts and the reason are stored in D1.
+With the full configuration and all D1 migrations through 0003 applied, open the Worker root and sign in with Cloudflare Access. Studio is a read-only dashboard for models, active documents, Vectorize counts and preference history. Follow the CLI guide to sync a new project, then refresh Studio. Use the CLI to set instructions, sync examples and compare drafts. Access to the write APIs is unchanged. Record only explicit human choices. Both texts and the reason are stored in D1.
 
 ```sh
 node cli.mjs configure --project team "Concise, polite announcements"
@@ -55,7 +55,7 @@ node cli.mjs history --project team
 
 A pairwise logistic model learns eight Japanese writing features from up to 1,000 recent pairs. At ten informative pairs it reports agreement on the newest fifth before fitting the final weights on all informative pairs. Ranking scores are relative. Review and rewrite receive the strongest tendencies as hints. This does not change the underlying language model.
 
-Connect an MCP client to `/mcp` with Streamable HTTP (JSON responses) and a current Access session via the cf-access-token header or approved Access service credentials. Tools include projects, profile, search, review, rewrite, history, rank, prefer and train. The last two write data.
+Connect an MCP client to `/mcp` with Streamable HTTP (JSON responses) and a current Access session via the cf-access-token header or approved Access service credentials. Read-only tools include projects, profile, search, review, rewrite, history, rank, evaluate, polish, analysis-plan, decision, cases and suggest. The prefer, train and classify tools write data. See the [CLI guide](packages/fumiiro/CLI.md) for the Clef workflow, costs and manual review.
 
 ## Local Git revision collection
 

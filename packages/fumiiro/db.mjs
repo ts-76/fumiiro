@@ -49,5 +49,6 @@ export const models = sqliteTable("models", {
   last_revision: integer().notNull(),
   validation: text(),
   trained_at: timestamp(),
+  stale: integer().notNull().default(0),
 });
 export const database = (binding) => drizzle(binding);

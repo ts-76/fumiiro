@@ -165,7 +165,7 @@ function Overview({
             <p>検索対象の文書はありません。</p>
           )}
           <footer>
-            インデックス全体（旧版・他プロジェクトを含む）
+            インデックス全体（修正例・旧版・他プロジェクトを含む）
             <b>{info.vectors === null ? "取得不可" : count(info.vectors)}</b>
           </footer>
         </article>
@@ -176,6 +176,18 @@ function Overview({
             <dd>{info.generation ?? "未設定"}</dd>
             <dt>埋め込み · Workers AI</dt>
             <dd>{info.embedding ?? "未設定"}</dd>
+            {info.judge && (
+              <>
+                <dt>文章評価</dt>
+                <dd>{info.judge}</dd>
+              </>
+            )}
+            {info.classifier && (
+              <>
+                <dt>修正意図の分類</dt>
+                <dd>{info.classifier}</dd>
+              </>
+            )}
             <dt>文体の好み</dt>
             <dd>
               {m
@@ -200,6 +212,15 @@ function Overview({
           </footer>
         </article>
       </section>
+      {profile.analyzed !== undefined && (
+        <article>
+          <h2>修正意図の分類</h2>
+          <p>
+            分類済み {profile.analyzed} 件 ／ 文体の見本 {profile.examples} 件
+            ／ 要確認 {profile.uncertain} 件
+          </p>
+        </article>
+      )}
       {profile.instructions && (
         <article>
           <h2>文体方針</h2>
@@ -266,6 +287,14 @@ function Records({ project }: { project: string }) {
             {r.chosen.slice(0, 60)}
             <small>{dateTime(r.recorded_at)}</small>
           </summary>
+          <p>
+            #{r.id} ·{" "}
+            {r.disposition
+              ? { style: "文体の見本", review: "要確認", exclude: "対象外" }[
+                  r.disposition
+                ]
+              : "未分類"}
+          </p>
           <h3>採用</h3>
           <pre>{r.chosen}</pre>
           <h3>不採用</h3>

@@ -14,6 +14,20 @@ const docId = v.pipe(v.string(), v.regex(/^[0-9a-f]{48}$/));
 const ids = v.pipe(v.array(docId), v.maxLength(1000));
 export const schemas = {
   projects: v.object({}),
+  evaluate: v.object({ project, text }),
+  polish: v.object({ project, text }),
+  cases: v.object({ project, text }),
+  suggest: scope,
+  "analysis-plan": scope,
+  decision: v.object({
+    project,
+    id: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  }),
+  classify: v.strictObject({
+    project,
+    id: v.pipe(v.number(), v.integer(), v.minValue(1)),
+    decision: v.optional(v.picklist(["style", "exclude"])),
+  }),
   profile: scope,
   history: v.object({
     project,

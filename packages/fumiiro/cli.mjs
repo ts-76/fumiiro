@@ -11,6 +11,10 @@ const usage = `fumiiro login [HTTPS_ORIGIN] | studio | status
 fumiiro init [--project NAME --folder DIR --published-only]
 fumiiro deploy|upgrade [--account ID --name NAME --email OWNER --dry-run --yes --bundle FILE]
 fumiiro review|rewrite [--project NAME] [FILE]
+fumiiro evaluate|polish|cases [--project NAME] [FILE]
+fumiiro analyze --project NAME [--dry-run | --yes] [ID...]
+fumiiro decision --project NAME ID [style|exclude]
+fumiiro suggest --project NAME
 fumiiro sync [--project NAME] [--dry-run] [--replace] [--yes] [FILE...]
 fumiiro search --project NAME "query"
 fumiiro projects
@@ -33,8 +37,18 @@ async function post(route, payload) {
   });
   if (response.status === 302 || response.status === 401)
     throw Error("Run cloudflared access login " + url.origin);
-  if (!response.ok)
-    throw new Error("Fumiiro " + route + " HTTP " + response.status);
+  if (!response.ok) {
+    const detail = [400, 404, 409].includes(response.status)
+      ? (await response.json().catch(() => null))?.error
+      : null;
+    throw new Error(
+      "Fumiiro " +
+        route +
+        " HTTP " +
+        response.status +
+        (typeof detail === "string" ? " " + detail : ""),
+    );
+  }
   return response.json();
 }
 
@@ -63,6 +77,7 @@ async function main() {
   const { replace, "dry-run": dry } = values;
   if (
     task !== "sync" &&
+    task !== "analyze" &&
     task !== "deploy" &&
     task !== "upgrade" &&
     (replace || dry || values.yes)
@@ -84,7 +99,10 @@ async function main() {
       : config();
   const project = values.project ?? settings.project;
   if (task === "status" && project && !args.length) {
-    const { model, total, pending } = await post("profile", { project });
+    const { model, total, pending, analyzed, examples, uncertain } = await post(
+      "profile",
+      { project },
+    );
     console.log(
       JSON.stringify(
         {
@@ -94,6 +112,9 @@ async function main() {
             .length,
           total,
           pending,
+          analyzed,
+          examples,
+          uncertain,
           model: model?.id ?? null,
         },
         null,
@@ -121,9 +142,49 @@ async function main() {
   }
   if (values.folder || values.branch || values["published-only"])
     throw new Error(usage);
+  const print = (result) => console.log(JSON.stringify(result, null, 2));
+  if (task === "analyze") {
+    if (
+      !project ||
+      replace ||
+      (dry && values.yes) ||
+      args.length > 25 ||
+      args.some((x) => !/^\d+$/.test(x) || !Number.isSafeInteger(+x) || +x < 1)
+    )
+      throw Error(usage);
+    const plan = await post("analysis-plan", { project });
+    const ids = args.length ? [...new Set(args.map(Number))] : plan.ids;
+    if (!values.yes) return print({ ...plan, ids, endpoint: endpoint() });
+    for (const id of ids) print(await post("classify", { project, id }));
+    if (!ids.length) print(plan);
+    return;
+  }
   if (task !== "sync" && (replace || dry)) throw new Error(usage);
+  if (task === "decision") {
+    if (
+      !project ||
+      ![1, 2].includes(args.length) ||
+      !/^\d+$/.test(args[0]) ||
+      (args[1] && !["style", "exclude"].includes(args[1]))
+    )
+      throw Error(usage);
+    const id = Number(args[0]);
+    return print(
+      await post(args.length === 1 ? "decision" : "classify", {
+        project,
+        id,
+        decision: args[1],
+      }),
+    );
+  }
+  if (["evaluate", "polish", "cases"].includes(task)) {
+    if (!project || args.length > 1) throw Error(usage);
+    const draft = args[0] ? await readFile(args[0], "utf8") : await text(stdin);
+    return print(await post(task, { project, text: draft }));
+  }
   if (
     [
+      "suggest",
       "projects",
       "profile",
       "history",
@@ -184,6 +245,8 @@ async function main() {
     throw new Error("Empty response");
   if (result.sources?.length)
     console.error("Sources:", JSON.stringify(result.sources));
+  if (result.revisionIds?.length)
+    console.error("Revisions:", JSON.stringify(result.revisionIds));
   console.log(result.text);
 }
 main().catch((error) => {

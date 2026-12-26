@@ -27,6 +27,7 @@ function describe(model) {
     id: model.id,
     lastRevision: model.last_revision,
     pairs: model.pairs,
+    stale: Boolean(model.stale),
     trainedAt: model.trained_at,
     validation: JSON.parse(model.validation),
     tendencies,
@@ -46,14 +47,20 @@ export const actions = [
 ];
 const bad = (message, status = 400) =>
   Response.json({ error: message }, { status });
-const latest = (db, p) =>
-  database(db)
+const latest = async (db, p) => {
+  const model = await database(db)
     .select()
     .from(models)
     .where(eq(models.project, p))
     .orderBy(desc(models.last_revision))
     .limit(1)
     .get();
+  return model?.stale ? null : model;
+};
+export async function preferenceWeights(db, project) {
+  const model = await latest(db, project);
+  return model ? JSON.parse(model.weights) : null;
+}
 export async function profile(db, p) {
   const settings = await database(db)
     .select()
@@ -62,7 +69,10 @@ export async function profile(db, p) {
     .get();
   const model = await latest(db, p);
   const stats = await database(db).get(
-    sql`SELECT count(*) AS total, count(CASE WHEN id>${model?.last_revision ?? 0} AND EXISTS (SELECT 1 FROM json_each(features) WHERE value != 0) THEN 1 END) AS pending FROM revisions WHERE project=${p}`,
+    sql`SELECT count(*) AS total, count(CASE WHEN id>${model?.last_revision ?? 0} AND (d.disposition IS NULL OR d.disposition='style') AND EXISTS (SELECT 1 FROM json_each(features) WHERE value != 0) THEN 1 END) AS pending,
+    count(d.revision_id) AS analyzed, count(CASE WHEN d.disposition='style' THEN 1 END) AS examples,
+    count(CASE WHEN d.disposition='review' THEN 1 END) AS uncertain
+    FROM revisions r LEFT JOIN revision_decisions d ON d.revision_id=r.id WHERE r.project=${p}`,
   );
   return {
     instructions: settings?.instructions ?? "",
@@ -125,6 +135,7 @@ export async function preferences(db, action, input) {
         revisions: await orm
           .select({
             id: revisions.id,
+            disposition: sql`(SELECT disposition FROM revision_decisions WHERE revision_id=${revisions.id})`,
             chosen: revisions.chosen,
             rejected: revisions.rejected,
             reason: revisions.reason,
@@ -167,14 +178,11 @@ export async function preferences(db, action, input) {
       });
     }
     case "train": {
-      const rows = await orm
-        .select({ id: revisions.id, features: revisions.features })
-        .from(revisions)
-        .where(eq(revisions.project, p))
-        .orderBy(desc(revisions.id))
-        .limit(1000)
-        .all();
+      const rows =
+        await orm.all(sql`SELECT r.id,r.features,d.disposition FROM revisions r
+ LEFT JOIN revision_decisions d ON d.revision_id=r.id WHERE r.project=${p} ORDER BY r.id DESC LIMIT 1000`);
       const samples = rows
+        .filter((r) => !r.disposition || r.disposition === "style")
         .map((r) => JSON.parse(r.features))
         .filter((x) => x.some(Boolean));
       if (!samples.length)
@@ -193,16 +201,27 @@ export async function preferences(db, action, input) {
           ties: margins.filter((m) => m === 0).length,
         };
       }
+      const trained = {
+        project: p,
+        weights: JSON.stringify(fit(samples)),
+        pairs: samples.length,
+        last_revision: rows[0].id,
+        validation: JSON.stringify(validation),
+      };
       await orm
         .insert(models)
-        .values({
-          project: p,
-          weights: JSON.stringify(fit(samples)),
-          pairs: samples.length,
-          last_revision: rows[0].id,
-          validation: JSON.stringify(validation),
+        .values(trained)
+        .onConflictDoUpdate({
+          target: [models.project, models.last_revision],
+          set: {
+            stale: 0,
+            weights: trained.weights,
+            pairs: trained.pairs,
+            validation: trained.validation,
+            trained_at: sql`CURRENT_TIMESTAMP`,
+          },
+          setWhere: sql`models.stale=1 OR models.weights != excluded.weights OR models.pairs != excluded.pairs OR models.validation IS NOT excluded.validation`,
         })
-        .onConflictDoNothing()
         .run();
       return Response.json({ model: describe(await latest(db, p)) });
     }

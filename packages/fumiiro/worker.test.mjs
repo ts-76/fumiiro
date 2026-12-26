@@ -84,6 +84,8 @@ test("overview is protected and exposes only model names and index size", async 
   const r = await handleAuthorized(req(), env);
   assert.equal(r.headers.get("cache-control"), "no-store");
   assert.deepEqual(await r.json(), {
+    judge: "@cf/cloudflare/clef-2",
+    classifier: "@cf/cloudflare/clef-flash",
     generation: "current",
     embedding: "@cf/baai/bge-m3",
     vectors: 0,

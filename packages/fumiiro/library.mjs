@@ -30,7 +30,7 @@ export function sections(body) {
   flush();
   return chunks;
 }
-async function embed(env, text) {
+export async function embed(env, text) {
   const { data } = await env.AI.run(embeddingModel, { text });
   if (data?.length !== text.length || data.some((v) => v.length !== 1024))
     throw new Error("Unexpected embedding dimensions");

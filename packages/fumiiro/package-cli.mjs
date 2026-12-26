@@ -18,6 +18,7 @@ for (const name of [
   "client/_headers",
   "migrations/0001_library.sql",
   "migrations/0002_feedback.sql",
+  "migrations/0003_decisions.sql",
 ])
   if (!files[name]) throw Error("Missing " + name);
 const bytes = gzipSync(

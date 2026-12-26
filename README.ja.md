@@ -9,14 +9,14 @@ Node.js 24 以降、Wrangler 4、cloudflared を使用します。CLI のみを 
 ```sh
 pnpm install --frozen-lockfile
 pnpm --filter fumiiro package:cli
-npm install -g ./packages/fumiiro/dist/fumiiro-0.1.0.tgz
+npm install -g ./packages/fumiiro/dist/fumiiro-0.2.0.tgz
 ```
 
 Cloudflare で workers.dev、R2、Zero Trust のログイン方法を設定します。通常の Wrangler ログインで権限が足りない場合は、対象アカウントの Workers、D1、R2、Vectorize、Workers AI、Access アプリとポリシーの管理、Zero Trust 組織の読み取りに必要な権限を持つ `CLOUDFLARE_API_TOKEN` をシークレット管理ツールから渡してください。`--account` または `CLOUDFLARE_ACCOUNT_ID` でアカウントを指定できます。指定しなければ一覧から選びます。
 
 ```sh
 fumiiro deploy --dry-run
-fumiiro deploy --bundle ./packages/fumiiro/dist/fumiiro-worker-0.1.0.json.gz
+fumiiro deploy --bundle ./packages/fumiiro/dist/fumiiro-worker-0.2.0.json.gz
 fumiiro login https://YOUR-WORKER
 fumiiro studio
 ```
@@ -98,7 +98,7 @@ diff -u draft.md revised.md
 
 Cloudflareに非公開R2バケット（DOCUMENTS）、D1データベース（DB）、1024次元のcosine検索用Vectorizeインデックス（INDEX）を用意します。利用料が発生する場合があります。
 
-`packages/fumiiro` で `wrangler.library.example.jsonc` を `wrangler.library.jsonc` にコピーし、各リソース名とD1のIDを設定します。対象DBと復元点を確認し、`migrations/0001_library.sql` と `migrations/0002_feedback.sql` で文書・検索対象・文体・選好を管理するテーブルを作成します。Access設定も `wrangler.library.jsonc` に保存します。ビルド後、リポジトリのルートから次のコマンドで設定と配信用ファイルをまとめてデプロイします。
+`packages/fumiiro` で `wrangler.library.example.jsonc` を `wrangler.library.jsonc` にコピーし、各リソース名とD1のIDを設定します。対象DBと復元点を確認し、`migrations/0001_library.sql`、`0002_feedback.sql`、`0003_decisions.sql` で文書・検索対象・文体・選好を管理するテーブルを作成します。Access設定も `wrangler.library.jsonc` に保存します。ビルド後、リポジトリのルートから次のコマンドで設定と配信用ファイルをまとめてデプロイします。
 
 ```sh
 pnpm --filter fumiiro prepare:deploy library
@@ -121,6 +121,42 @@ node cli.mjs rewrite --project team draft.txt > revised.txt
 - 検索では先頭4,000コード単位を使い、上位40件から現行の文書を最大3件選びます。過去版が多い場合など、候補が少なくなることがあります。
 - `review` と `rewrite` は参照したファイル名を標準エラーに出力します。`--project` を省略すると参考文を検索しません。
 - プロジェクトは検索範囲を分けます。Accessの許可ユーザーは全プロジェクトにアクセスできるため、アクセス権を分ける場合はWorkerと保存先を分けてください。
+
+## Clef で修正例を活用する
+
+0.2.0 では新しい Worker と D1 の `0003_decisions.sql` が必要です。CLI 管理の環境では対応する配布物で `fumiiro upgrade` を実行します。手動管理の環境では先に D1 のマイグレーションを適用します。既存の採用履歴は自動送信・一括分類されません。Workers AI の推論と Vectorize の読み書きには料金が発生する場合があります。
+
+### 原稿の評価と校正
+
+プロジェクトのルートで実行します。別の場所では `--project NAME` でプロジェクトを指定してください。
+
+```sh
+fumiiro evaluate draft.md
+fumiiro cases draft.md
+fumiiro polish draft.md
+```
+
+- `evaluate` は Clef 2 で明瞭さ、簡潔さ、自然さを評価します。参考文・方針・修正例・学習済みの傾向のいずれかがある場合だけ文体の一致度も含めます。各判定確率の平均を100段階に換算するため、正答率や本人の採用確率を表すものではありません。`preference` は8特徴の相対スコアです。
+- `cases` は近い修正例を最大3件返します。修正前の文を BGE-M3 でベクトル化し、プロジェクト別の名前空間で検索します。`review` と `rewrite` も参考文書に加えてこれらの修正例を使います。
+- `polish` は生成モデルに最小修正、簡潔さ、筆者の語り口を重視した3案を依頼します。重複と、数値・URL・コード・見出し・フロントマターの変更を検出した案は除きます。Clef 2 で意味の保持が0.9以上、余計な強調の抑制が0.8以上の案に限り、選好モデルとの差分で最大±5点を加減して比較します。原文を上回る案がなければ `selected: 0` で原文を返します。判定も保護対象の検出も完全ではないため、採用前に確認してください。原稿ファイルと採用履歴は変更しません。
+
+### 既存の採用記録を分類する
+
+```sh
+fumiiro analyze --dry-run
+fumiiro analyze --yes 12 15
+fumiiro decision 12
+fumiiro decision 12 style
+fumiiro decision 15 exclude
+fumiiro train
+fumiiro suggest
+```
+
+1. `analyze --dry-run` で Worker の未分類数と対象 ID、要確認の ID を取得します。推論や書き込みは行いません。上記の 12 と 15 は実際の ID に置き換えてください。
+2. `--yes` で採用・不採用の文章と理由を Clef-flash に渡します。ID を省略すると、その時点で未分類の新しい順に最大25件を処理します。途中で失敗した場合は同じ ID を指定すると完了分を再利用します。
+3. 誤字・事実訂正や意味変更の判定が0.8以上なら対象外にします。両方が0.2以下で文体の判定が0.8以上なら見本にします。それ以外と片方が3,000文字を超える場合は要確認です。判定の閾値は暫定値です。`decision ID` で本文と判定を確認し、必要に応じて `style` または `exclude` を指定します。
+4. 分類結果と確率は D1 に保存します。検索には見本だけを使います。除外後も過去のベクトルは残り得ますが、D1 で照合して検索結果から除きます。統計モデルには未分類の採用記録と見本が使われます。学習済みの範囲で対象が変わると旧モデルの使用を停止します。確認後に `train` を実行してください。
+5. `suggest` は直近の見本2〜12件から文体方針を提案し、Clef 2 で根拠を確認します。設定は書き換えません。採用する場合だけ `fumiiro configure --project NAME '新しい方針の全文'` で保存します。
 
 ## Studio
 
@@ -150,7 +186,7 @@ node cli.mjs documents-list --project team
 
 接続先はWorkerのオリジンに `/mcp` を付けたURLです。Streamable HTTPのステートレスなJSON応答に対応します。Cloudflare Accessの認証ヘッダーに対応するクライアントを使用します。個人用のセッションを使う場合は、`cloudflared access token --app "$FUMIIRO_ENDPOINT"` の出力を秘密情報として扱い、`cf-access-token` ヘッダーに渡します。サービス用にはService Authポリシーを設定した上で、`CF-Access-Client-Id` と `CF-Access-Client-Secret` を使用できます。
 
-参照・推論用ツールは `projects`、`profile`、`search`、`review`、`rewrite`、`history`、`rank` です。`prefer` は本人が選んだ2つの文章を記録し、`train` は学習を実行します。外部処理を許可した文章だけを渡してください。採用・不採用の本文と理由はD1に保存されます。
+参照・推論用ツールは `evaluate`、`polish`、`cases`、`suggest`、`analysis-plan`、`decision`、 `projects`、`profile`、`search`、`review`、`rewrite`、`history`、`rank` です。`classify` は指定した1件の分類結果と必要なベクトルを保存します。手動での分類変更はCLIで行います。`prefer` は本人が選んだ2つの文章を記録し、`train` は学習を実行します。外部処理を許可した文章だけを渡してください。採用・不採用の本文と理由はD1に保存されます。
 
 旧環境については[従来の資料](LEGACY.ja.md)と[ローカル学習の手順](runtimes/README.ja.md)を参照してください。
 

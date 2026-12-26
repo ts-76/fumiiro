@@ -21,7 +21,8 @@ export async function unpack(bytes, dir, expected) {
     !files["client/index.html"] ||
     !files["client/_headers"] ||
     !files["migrations/0001_library.sql"] ||
-    !files["migrations/0002_feedback.sql"]
+    !files["migrations/0002_feedback.sql"] ||
+    !files["migrations/0003_decisions.sql"]
   )
     throw Error("Incomplete bundle");
   for (const [path, data] of Object.entries(files)) {

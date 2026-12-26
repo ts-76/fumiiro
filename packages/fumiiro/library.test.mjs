@@ -28,6 +28,13 @@ function fixture() {
       "utf8",
     ),
   );
+  db.exec("PRAGMA foreign_keys=ON");
+  db.exec(
+    readFileSync(
+      new URL("./migrations/0003_decisions.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   const store = new Map(),
     vectors = [],
     prompts = [];
@@ -203,6 +210,28 @@ test("CLI sync, search and rewrite with synthetic files over loopback", async (t
     JSON.parse(await run("search", "試作")).examples.map((e) => e.source),
     ["memo.md"],
   );
+  const { calls } = fakeAI(env);
+  await run("prefer", "sample.txt", "memo.md");
+  const plan = JSON.parse(await run("analyze", "--dry-run"));
+  assert.equal(plan.total, 1);
+  assert.equal(calls.length, 0);
+  assert.equal(JSON.parse(await run("analyze", "--yes")).disposition, "style");
+  assert.equal(
+    JSON.parse(await run("decision", String(plan.ids[0]))).disposition,
+    "style",
+  );
+  assert.equal(
+    JSON.parse(await run("evaluate", "memo.md")).revisionIds.length,
+    1,
+  );
+  assert.equal(JSON.parse(await run("cases", "memo.md")).edits.length, 1);
+  assert.equal(JSON.parse(await run("polish", "memo.md")).selected, 0);
+  assert.equal(
+    JSON.parse(await run("decision", String(plan.ids[0]), "exclude"))
+      .disposition,
+    "exclude",
+  );
+  assert.equal(JSON.parse(await run("status")).pending, 0);
 });
 
 test("manual choice, idempotent training, temporal validation and project isolation", async () => {
@@ -319,4 +348,100 @@ test("new choices can be undone until training, opposite duplicates are refused"
   await send("train");
   assert.equal(await pending(), 0);
   assert.equal((await send("undo", { id: await latest() })).status, 409);
+});
+
+function fakeAI(env) {
+  const fallback = env.AI.run;
+  const calls = [];
+  const answers = {
+    style: 0.95,
+    correction: 0.01,
+    meaning: 0.01,
+    concise: 0.91,
+  };
+  env.AI.run = (model, input) => {
+    if (!input.questions) return fallback(model, input);
+    assert.equal(model, "@cf/cloudflare/" + input.model);
+    calls.push({ model, state: JSON.parse(input.state) });
+    return {
+      answers: Object.fromEntries(
+        Object.keys(input.questions).map((k) => [
+          k,
+          { type: "noul", noul: answers[k] ?? 0.5 },
+        ]),
+      ),
+    };
+  };
+  return { answers, calls };
+}
+
+test("classification preview, review, manual decision, scoped retrieval and undo", async () => {
+  const { call, env, prompts, vectors } = fixture();
+  const { answers, calls } = fakeAI(env);
+  const send = async (action, args = {}) => {
+    const r = await call(action, { project: "one", ...args });
+    assert.equal(r.status, 200, action);
+    return r.json();
+  };
+  await send("prefer", { chosen: "試します。", rejected: "試す。" });
+  await send("prefer", { chosen: "調べます。", rejected: "調べる。" });
+  const plan = await send("analysis-plan");
+  assert.equal(plan.total, 2);
+  assert.deepEqual(calls, []);
+  const [id, second] = plan.ids;
+  assert.equal((await call("classify", { project: "else", id })).status, 404);
+  assert.equal((await send("classify", { id })).disposition, "style");
+  assert.equal((await send("classify", { id })).cached, true);
+  assert.equal(calls.length, 1);
+  answers.style = 0.55;
+  assert.equal((await send("classify", { id: second })).disposition, "review");
+  assert.equal(vectors.length, 1);
+  assert.deepEqual((await send("analysis-plan")).review, [second]);
+  assert.equal(
+    (await send("decision", { id: second })).probabilities.style,
+    0.55,
+  );
+  const text = "調べる。";
+  assert.deepEqual((await send("cases", { project: "else", text })).edits, []);
+  assert.equal((await send("cases", { text })).edits[0].id, id);
+  await send("classify", { id: second, decision: "style" });
+  assert.equal((await send("suggest")).proposal, "校正後");
+  assert.equal((await send("profile")).instructions, "");
+  await send("rewrite", { text });
+  assert.equal(JSON.parse(prompts.at(-1)[1].content).修正事例.length, 2);
+  const result = await send("evaluate", { text });
+  assert.equal(result.model, "@cf/cloudflare/clef-2");
+  assert.equal(result.revisionIds.length, 2);
+  assert.equal(calls.at(-1).state.edits[0].after, "調べます。");
+  await send("classify", { id, decision: "exclude" });
+  await send("undo", { id: second });
+  assert.deepEqual((await send("cases", { text })).edits, []);
+  assert.equal((await call("train", { project: "one" })).status, 409);
+});
+test("classification failure is retryable, corrections excluded on retraining", async () => {
+  const { call, env } = fixture();
+  const { answers } = fakeAI(env);
+  const post = async (action, args = {}) =>
+    call(action, { project: "retrain", ...args });
+  for (const chosen of ["試します。", "試すよ。"])
+    await post("prefer", { chosen, rejected: "試す。" });
+  assert.equal((await (await post("train")).json()).model.pairs, 2);
+  const {
+    ids: [id, second],
+  } = await (await post("analysis-plan")).json();
+  const upsert = env.INDEX.upsert;
+  env.INDEX.upsert = () => {
+    throw Error("offline");
+  };
+  assert.equal((await post("classify", { id })).status, 502);
+  env.INDEX.upsert = upsert;
+  assert.equal((await (await post("analysis-plan")).json()).total, 2);
+  await post("classify", { id });
+  answers.correction = 0.9;
+  assert.equal(
+    (await (await post("classify", { id: second })).json()).disposition,
+    "exclude",
+  );
+  assert.equal((await (await post("profile")).json()).model, null);
+  assert.equal((await (await post("train")).json()).model.pairs, 1);
 });

@@ -4,6 +4,13 @@ const definitions = {
   search: ["参考文を検索", ["project", "text"]],
   review: ["文体をレビュー", ["project", "text"]],
   rewrite: ["原稿を校正", ["project", "text"]],
+  evaluate: ["Clef 2で原稿と文体の一致度を評価", ["project", "text"]],
+  polish: ["校正案を3つ生成し原文と比較（複数回の推論）", ["project", "text"]],
+  cases: ["類似する修正事例を検索", ["project", "text"]],
+  suggest: ["文体方針を提案。保存はしない", ["project"]],
+  "analysis-plan": ["未分類・要確認の修正IDを取得", ["project"]],
+  decision: ["分類確率と修正ペアを取得", ["project", "id"]],
+  classify: ["承認済みの修正1件を分類し検索用に保存", ["project", "id"]],
   rank: ["学習した好みで候補を順位付け", ["project", "candidates"]],
   history: ["採用・不採用と学習の履歴", ["project"]],
   prefer: [
@@ -16,20 +23,24 @@ const tools = Object.entries(definitions).map(
   ([name, [description, required]]) => ({
     name,
     description,
-    annotations: { readOnlyHint: !["prefer", "train"].includes(name) },
+    annotations: {
+      readOnlyHint: !["prefer", "train", "classify"].includes(name),
+    },
     inputSchema: {
       type: "object",
       properties: Object.fromEntries(
         required.map((k) => [
           k,
-          k === "candidates"
-            ? {
-                type: "array",
-                items: { type: "string" },
-                minItems: 2,
-                maxItems: 10,
-              }
-            : { type: "string" },
+          k === "id"
+            ? { type: "integer", minimum: 1 }
+            : k === "candidates"
+              ? {
+                  type: "array",
+                  items: { type: "string" },
+                  minItems: 2,
+                  maxItems: 10,
+                }
+              : { type: "string" },
         ]),
       ),
       required,

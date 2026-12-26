@@ -157,6 +157,7 @@ test("invalid worker checksums and traversal are refused", async (t) => {
           "client/_headers",
           "migrations/0001_library.sql",
           "migrations/0002_feedback.sql",
+          "migrations/0003_decisions.sql",
         ].map((k) => [k, "YQ=="]),
       ),
     ),
