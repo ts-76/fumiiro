@@ -1,7 +1,9 @@
+import { accessIdentity } from "./access.mjs";
 import { actions, preferences, profile } from "./preferences.mjs";
 import { mcp } from "./mcp.mjs";
-import { studio } from "./studio.mjs";
-import { stage, activate, search } from "./library.mjs";
+import { safeParse } from "valibot";
+import { schemas } from "./validation.mjs";
+import { documentBody, stage, activate, search } from "./library.mjs";
 const tasks = new Map([
   [
     "/v1/review",
@@ -15,28 +17,35 @@ const tasks = new Map([
 
 export default {
   async fetch(request, env) {
-    const path = new URL(request.url).pathname;
-    if (request.method === "GET" && path === "/") return studio();
     if (
-      path === "/mcp" &&
       request.headers.has("origin") &&
       request.headers.get("origin") !== new URL(request.url).origin
     )
       return new Response(null, { status: 403 });
     if (request.method !== "POST") return new Response(null, { status: 405 });
-    if (
-      !env.FUMIIRO_TOKEN ||
-      request.headers.get("authorization") !== "Bearer " + env.FUMIIRO_TOKEN
-    )
-      return new Response(null, { status: 401 });
-    if (Number(request.headers.get("content-length")) > 1_200_000)
-      return new Response(null, { status: 413 });
-    const input = await request.json().catch(() => null);
-    if (path === "/mcp")
-      return mcp(input, (name, args) => invoke("/v1/" + name, args, env));
-    return invoke(path, input, env);
+    const identity = await accessIdentity(request, env);
+    if (!identity) return new Response(null, { status: 401 });
+    return handleAuthorized(request, env, identity);
   },
 };
+export async function handleAuthorized(request, env, identity) {
+  const path = new URL(request.url).pathname;
+  if (
+    request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
+    "application/json"
+  )
+    return new Response(null, { status: 415 });
+  if (path === "/v1/session")
+    return Response.json(identity, {
+      headers: { "Cache-Control": "no-store" },
+    });
+  if (Number(request.headers.get("content-length")) > 1_200_000)
+    return new Response(null, { status: 413 });
+  const input = await request.json().catch(() => null);
+  if (path === "/mcp")
+    return mcp(input, (name, args) => invoke("/v1/" + name, args, env));
+  return invoke(path, input, env);
+}
 async function invoke(path, input, env) {
   const task = tasks.get(path);
   const action = path.slice(4);
@@ -45,12 +54,22 @@ async function invoke(path, input, env) {
     !(
       task ||
       actions.includes(action) ||
-      ["search", "documents", "activate"].includes(action)
+      ["search", "documents", "document", "activate"].includes(action)
     )
   )
     return new Response(null, { status: 404 });
-  if (!input || typeof input !== "object" || Array.isArray(input))
-    return new Response(null, { status: 400 });
+  const parsed = safeParse(schemas[action], input);
+  if (!parsed.success) {
+    const oversized =
+      (task || action === "search") &&
+      typeof input?.text === "string" &&
+      input.text.length > 16000;
+    return Response.json(
+      { error: "入力内容を確認してください。" },
+      { status: oversized ? 413 : 400 },
+    );
+  }
+  input = parsed.output;
   try {
     if (action === "projects")
       return env.DB
@@ -58,8 +77,6 @@ async function invoke(path, input, env) {
         : new Response(null, { status: 503 });
     const project = input?.project;
     if (!task || project !== undefined) {
-      if (typeof project !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(project))
-        return new Response(null, { status: 400 });
       if (actions.includes(action))
         return env.DB
           ? await preferences(env.DB, action, input)
@@ -67,11 +84,11 @@ async function invoke(path, input, env) {
       if (!env.DB || !env.DOCUMENTS || !env.INDEX)
         return new Response("Library bindings required", { status: 503 });
     }
+    if (action === "document")
+      return await documentBody(env, project, input.id);
     if (path === "/v1/documents") return await stage(env, input);
-    if (path === "/v1/activate") return await activate(env, project, input.ids);
-    if (typeof input?.text !== "string" || !input.text.trim())
-      return new Response(null, { status: 400 });
-    if (input.text.length > 16000) return new Response(null, { status: 413 });
+    if (path === "/v1/activate")
+      return await activate(env, project, input.ids, input.expected);
     const examples = project ? await search(env, project, input.text) : [];
     if (path === "/v1/search")
       return Response.json(

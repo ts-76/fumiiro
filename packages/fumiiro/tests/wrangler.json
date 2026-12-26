@@ -1,0 +1,15 @@
+{
+  "name": "fumiiro-local",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_als"],
+  "assets": { "directory": "../dist/client", "binding": "ASSETS" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "test",
+      "database_id": "test",
+      "migrations_dir": "../migrations"
+    }
+  ]
+}

@@ -6,6 +6,36 @@
     "fumiiro": "./cli.mjs"
   },
   "scripts": {
-    "test": "node --test *.test.mjs"
+    "test": "node --test *.test.mjs",
+    "build": "vite build",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test:studio": "pnpm build && playwright test -c tests/playwright.config.ts",
+    "prepare:deploy": "node prepare-deploy.mjs",
+    "package:cli": "pnpm build && node package-cli.mjs && node verify-package.mjs"
+  },
+  "dependencies": {
+    "jose": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "@astryxdesign/core": "catalog:",
+    "@astryxdesign/theme-neutral": "catalog:",
+    "@stylexjs/stylex": "catalog:",
+    "lucide-react": "catalog:",
+    "valibot": "catalog:",
+    "drizzle-orm": "catalog:",
+    "jsonc-parser": "catalog:",
+    "yaml": "catalog:"
+  },
+  "devDependencies": {
+    "wrangler": "catalog:",
+    "void": "catalog:",
+    "vite": "catalog:studio",
+    "typescript": "catalog:",
+    "@playwright/test": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:studio",
+    "esbuild": "catalog:"
   }
 }

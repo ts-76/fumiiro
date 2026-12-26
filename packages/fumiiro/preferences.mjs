@@ -1,33 +1,7 @@
-const labels = [
-  "文の長さ",
-  "段落の長さ",
-  "敬体の割合",
-  "感嘆符の頻度",
-  "読点の頻度",
-  "箇条書きの割合",
-  "一人称の頻度",
-  "疑問文の頻度",
-];
-export function features(text) {
-  const prose = text
-    .replace(/```[\s\S]*?```/g, "")
-    .replace(/https?:\/\/\S+/g, "")
-    .trim();
-  const sentences =
-    prose.split(/[。！？!?\n]+/).filter((s) => s.trim()).length || 1;
-  const paragraphs = prose.split(/\n\s*\n/).length;
-  const count = (re) => (prose.match(re) || []).length / sentences;
-  return [
-    prose.length / sentences / 80,
-    prose.length / paragraphs / 250,
-    count(/(?:です|ます|でした|ました|ません)[。！？!?\n]/g),
-    count(/[！!]/g),
-    count(/、/g),
-    count(/^\s*[-*] /gm),
-    count(/自分|私|僕/g),
-    count(/[？?]/g),
-  ].map((x) => Math.min(x, 2));
-}
+import { desc, eq, sql } from "drizzle-orm";
+import { database, profiles, revisions, models } from "./db.mjs";
+import { features, labels } from "./features.mjs";
+export { features };
 const dot = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);
 const delta = (a, b) => a.map((x, i) => x - b[i]);
 function fit(rows) {
@@ -51,6 +25,7 @@ function describe(model) {
     .sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight));
   return {
     id: model.id,
+    lastRevision: model.last_revision,
     pairs: model.pairs,
     trainedAt: model.trained_at,
     validation: JSON.parse(model.validation),
@@ -59,6 +34,8 @@ function describe(model) {
 }
 export const actions = [
   "projects",
+  "create",
+  "undo",
   "profile",
   "configure",
   "prefer",
@@ -69,21 +46,29 @@ export const actions = [
 ];
 const bad = (message, status = 400) =>
   Response.json({ error: message }, { status });
-const valid = (s) => typeof s === "string" && s.trim() && s.length <= 16000;
 const latest = (db, p) =>
-  db
-    .prepare(
-      "SELECT * FROM models WHERE project=? ORDER BY last_revision DESC LIMIT 1",
-    )
-    .bind(p)
-    .first();
+  database(db)
+    .select()
+    .from(models)
+    .where(eq(models.project, p))
+    .orderBy(desc(models.last_revision))
+    .limit(1)
+    .get();
 export async function profile(db, p) {
-  const settings = await db
-    .prepare("SELECT instructions FROM profiles WHERE project=?")
-    .bind(p)
-    .first();
+  const settings = await database(db)
+    .select()
+    .from(profiles)
+    .where(eq(profiles.project, p))
+    .get();
   const model = await latest(db, p);
-  return { instructions: settings?.instructions ?? "", model: describe(model) };
+  const stats = await database(db).get(
+    sql`SELECT count(*) AS total, count(CASE WHEN id>${model?.last_revision ?? 0} AND EXISTS (SELECT 1 FROM json_each(features) WHERE value != 0) THEN 1 END) AS pending FROM revisions WHERE project=${p}`,
+  );
+  return {
+    instructions: settings?.instructions ?? "",
+    model: describe(model),
+    ...stats,
+  };
 }
 export async function preferences(db, action, input) {
   const {
@@ -94,81 +79,101 @@ export async function preferences(db, action, input) {
     instructions,
     candidates,
   } = input;
-  const all = async (sql, ...args) =>
-    (
-      await db
-        .prepare(sql)
-        .bind(...args)
-        .all()
-    ).results;
+  const orm = database(db);
   switch (action) {
+    case "create": {
+      const r = await orm.run(
+        sql`INSERT OR IGNORE INTO profiles (project,instructions) SELECT ${p},'' WHERE NOT EXISTS(SELECT 1 FROM library WHERE project=${p} UNION SELECT 1 FROM revisions WHERE project=${p})`,
+      );
+      return r.meta.changes
+        ? Response.json({ project: p })
+        : bad("同名のプロジェクトがあります。", 409);
+    }
+    case "undo": {
+      const r = await orm.run(
+        sql`DELETE FROM revisions WHERE project=${p} AND id=${input.id} AND id>COALESCE((SELECT MAX(last_revision) FROM models WHERE project=${p}),0)`,
+      );
+      return r.meta.changes
+        ? Response.json({ removed: true })
+        : bad("学習済みまたは削除済みの記録です。", 409);
+    }
     case "projects":
       return Response.json({
         projects: (
-          await all(
-            "SELECT project FROM profiles UNION SELECT project FROM library UNION SELECT project FROM revisions ORDER BY project",
+          await orm.all(
+            sql`SELECT project FROM profiles UNION SELECT project FROM library UNION SELECT project FROM revisions ORDER BY project`,
           )
         ).map((r) => r.project),
       });
     case "documents-list":
       return Response.json({
-        documents: await all(
-          "SELECT source,chunks,indexed_at FROM documents WHERE project=? AND id IN (SELECT value FROM json_each((SELECT ids FROM library WHERE project=?))) ORDER BY source",
-          p,
-          p,
+        documents: await orm.all(
+          sql`SELECT d.id,d.source,d.chunks,d.indexed_at FROM library l JOIN json_each(l.ids) j JOIN documents d ON d.project=l.project AND d.id=j.value WHERE l.project=${p} ORDER BY j.key`,
         ),
       });
     case "configure":
-      if (typeof instructions !== "string" || instructions.length > 2000)
-        return bad("Profile must be at most 2000 characters");
-      await db
-        .prepare(
-          "INSERT OR REPLACE INTO profiles(project,instructions) VALUES(?,?)",
-        )
-        .bind(p, instructions)
+      await orm
+        .insert(profiles)
+        .values({ project: p, instructions })
+        .onConflictDoUpdate({ target: profiles.project, set: { instructions } })
         .run();
       return Response.json({ instructions });
     case "profile":
       return Response.json(await profile(db, p));
     case "history":
       return Response.json({
-        revisions: await all(
-          "SELECT id,chosen,rejected,reason,recorded_at FROM revisions WHERE project=? ORDER BY id DESC LIMIT 25",
-          p,
-        ),
+        revisions: await orm
+          .select({
+            id: revisions.id,
+            chosen: revisions.chosen,
+            rejected: revisions.rejected,
+            reason: revisions.reason,
+            recorded_at: revisions.recorded_at,
+          })
+          .from(revisions)
+          .where(eq(revisions.project, p))
+          .orderBy(desc(revisions.id))
+          .offset(input.offset)
+          .limit(25)
+          .all(),
         models: (
-          await all(
-            "SELECT * FROM models WHERE project=? ORDER BY last_revision DESC LIMIT 10",
-            p,
-          )
+          await orm
+            .select()
+            .from(models)
+            .where(eq(models.project, p))
+            .orderBy(desc(models.last_revision))
+            .limit(10)
+            .all()
         ).map(describe),
       });
     case "prefer": {
-      if (
-        !valid(chosen) ||
-        !valid(rejected) ||
-        chosen.trim() === rejected.trim() ||
-        typeof reason !== "string" ||
-        reason.length > 500
-      )
-        return bad("Two distinct texts required");
       const x = delta(features(chosen), features(rejected));
-      const result = await db
-        .prepare(
-          "INSERT OR IGNORE INTO revisions(project,chosen,rejected,reason,features) VALUES(?,?,?,?,?)",
-        )
-        .bind(p, chosen, rejected, reason, JSON.stringify(x))
-        .run();
+      const result =
+        await orm.run(sql`INSERT OR IGNORE INTO revisions(project,chosen,rejected,reason,features)
+      SELECT ${p},${chosen},${rejected},${reason},${JSON.stringify(x)} WHERE NOT EXISTS(SELECT 1 FROM revisions WHERE project=${p} AND chosen=${rejected} AND rejected=${chosen})`);
+      if (
+        !result.meta.changes &&
+        (await orm.get(
+          sql`SELECT id FROM revisions WHERE project=${p} AND chosen=${rejected} AND rejected=${chosen}`,
+        ))
+      )
+        return bad(
+          "逆の選択が記録済みです。好みの記録を確認してください。",
+          409,
+        );
       return Response.json({
         recorded: result.meta.changes > 0,
         informative: x.some(Boolean),
       });
     }
     case "train": {
-      const rows = await all(
-        "SELECT id,features FROM revisions WHERE project=? ORDER BY id DESC LIMIT 1000",
-        p,
-      );
+      const rows = await orm
+        .select({ id: revisions.id, features: revisions.features })
+        .from(revisions)
+        .where(eq(revisions.project, p))
+        .orderBy(desc(revisions.id))
+        .limit(1000)
+        .all();
       const samples = rows
         .map((r) => JSON.parse(r.features))
         .filter((x) => x.some(Boolean));
@@ -188,28 +193,20 @@ export async function preferences(db, action, input) {
           ties: margins.filter((m) => m === 0).length,
         };
       }
-      await db
-        .prepare(
-          "INSERT OR IGNORE INTO models(project,weights,pairs,last_revision,validation) VALUES(?,?,?,?,?)",
-        )
-        .bind(
-          p,
-          JSON.stringify(fit(samples)),
-          samples.length,
-          rows[0].id,
-          JSON.stringify(validation),
-        )
+      await orm
+        .insert(models)
+        .values({
+          project: p,
+          weights: JSON.stringify(fit(samples)),
+          pairs: samples.length,
+          last_revision: rows[0].id,
+          validation: JSON.stringify(validation),
+        })
+        .onConflictDoNothing()
         .run();
       return Response.json({ model: describe(await latest(db, p)) });
     }
     case "rank": {
-      if (
-        !Array.isArray(candidates) ||
-        candidates.length < 2 ||
-        candidates.length > 10 ||
-        !candidates.every(valid)
-      )
-        return bad("2–10 candidates required");
       const model = await latest(db, p);
       if (!model) return bad("先に選好モデルを学習してください。", 409);
       const w = JSON.parse(model.weights);

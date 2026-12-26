@@ -2,18 +2,81 @@
 
 プレーンテキストやMarkdownを自分のCloudflare Workerへ送り、文体のレビューや校正を依頼するツールです。ローカルにはNode.jsを用意します。
 
+## CLI からセルフホストする
+
+Node.js 24 以降、Wrangler 4、cloudflared を使用します。CLI のみを npm 用にパッケージ化します。公開前はリポジトリのルートで次のコマンドを実行し、生成物をローカルにインストールできます。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter fumiiro package:cli
+npm install -g ./packages/fumiiro/dist/fumiiro-0.1.0.tgz
+```
+
+Cloudflare で workers.dev、R2、Zero Trust のログイン方法を設定します。通常の Wrangler ログインで権限が足りない場合は、対象アカウントの Workers、D1、R2、Vectorize、Workers AI、Access アプリとポリシーの管理、Zero Trust 組織の読み取りに必要な権限を持つ `CLOUDFLARE_API_TOKEN` をシークレット管理ツールから渡してください。`--account` または `CLOUDFLARE_ACCOUNT_ID` でアカウントを指定できます。指定しなければ一覧から選びます。
+
+```sh
+fumiiro deploy --dry-run
+fumiiro deploy --bundle ./packages/fumiiro/dist/fumiiro-worker-0.1.0.json.gz
+fumiiro login https://YOUR-WORKER
+fumiiro studio
+```
+
+デプロイ時に本人のメールを指定します。Access、D1、R2、Vectorize、Workers AI のバインディングと Worker を構成します。Cloudflare の利用料金が発生する場合があります。新規環境用です。手動管理している既存の Worker は上書きしません。既存の環境を使う場合は `login` から始めてください。
+
+### 手元の文章を登録する
+
+対象リポジトリのルートで実行します。初期設定はローカルだけで完結し、Studio 側には最初の同期後にプロジェクトが表示されます。
+
+```sh
+fumiiro init --project my-writing --folder articles --published-only
+fumiiro sync --dry-run
+fumiiro sync
+fumiiro status
+fumiiro review draft.md
+fumiiro rewrite draft.md
+fumiiro train
+```
+
+- `fumiiro.jsonc` にプロジェクト名と `sources` を保存します。`include` と `exclude` は相対パターンです。対象拡張子は .md、.markdown、.txt です。`frontmatter` は項目ごとの完全一致です。全件対象にする場合はフィルターを削除してください。
+- `--published-only` は YAML の `published: true` を確認し、`published_at` がある原稿を除外します。実際の公開状態は照会しません。ファイルを直接指定すると設定のフィルターは適用されません。
+- 通常の同期では同名ファイルの追加・更新だけを行います。送信前に宛先と差分を確認してください。`--yes` で確認を省略できます。ファイルを直接指定した `--replace` は従来どおり即時に実行します。ローカルで非公開に変更した場合も以前の登録は残るので、Studio で対象から外してください。
+- Git フックは明示的に導入した場合だけ動きます。修正候補はローカルに保存し、承認後に `revisions send` を実行したものだけ送信します。
+
+### データの扱いと更新
+
+CLI に提供者のサーバーへの中継、テレメトリー、利用状況の収集はありません。原稿・参考文・採用記録は利用者が指定した Worker で処理します。Cloudflare のサービスで処理・保管されるので、送信できる文書だけを指定してください。接続先は `FUMIIRO_ENDPOINT` が優先され、未設定時はログイン時の保存先を使います。リポジトリの設定ファイルでは変更できません。接続先とデプロイの管理情報（アカウントやリソースの識別子、本人メールを含む）は `~/.config/fumiiro/` に保存します。認証は cloudflared と Wrangler に委ねます。
+
+CLI 管理の環境は現在の OS ユーザーごとに1つです。管理情報を保管し、新版の CLI をインストールしてから `fumiiro upgrade` を実行します。既存のバインディングを照合し、未適用のマイグレーションと Worker 更新を行います。デプロイ・更新で `--bundle` を省略すると、同じバージョンの GitHub Releases から配布物を取得します。npm、GitHub、Cloudflare には通信時に通常のネットワーク情報が伝わります。
+
+## 手動ビルド
+
+StudioはReact 19とAstryxのNeutralテーマで構築しています。VoidでRESTとMCPのリクエストを受け、Valibotで入力を検証し、DrizzleでD1を読み書きします。
+
+リポジトリのルートで以下を実行します。VoidでAPIとStudioをまとめてビルドします。どちらの構成でもデプロイ前にビルドが必要です。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter fumiiro build
+```
+
 ## 構成を選ぶ
 
-Studio、選好学習、検索を利用する場合は「プロジェクトごとに参考文を使う」の設定を使用します。認証トークンは共有者全員が全プロジェクトを読み書きできるため、個人または同一の信頼範囲内で使用してください。
+Studio、選好学習、検索を利用する場合は「プロジェクトごとに参考文を使う」の設定を使用します。Cloudflare Accessで許可した全員が全プロジェクトを読み書きできるため、個人または同一の信頼範囲内で使用してください。
+
+## Cloudflare Access の設定
+
+1. Zero Trust のAccessでセルフホスト型アプリケーションを作り、Workerのホスト全体を保護します。パスは指定せず、Studio、静的ファイル、`/v1/*`、`/mcp` を対象にします。利用者本人のメールとログイン方法をAllowポリシーで指定します。
+2. 使用するWrangler設定の `CF_ACCESS_TEAM_DOMAIN` にチームドメイン（例 `example.cloudflareaccess.com`）、`CF_ACCESS_AUD` にそのアプリケーションのAUDを設定します。Workerは署名・発行者・AUD・有効期限を検証します。別ホストを有効にする場合もAccessで保護してください。
+3. デプロイ後、未ログインのブラウザでルートがAccessに転送されることを確認します。以前の共有トークンは使用できません。移行後は旧シークレットを廃止してください。
 
 ## 校正APIだけを使う場合
 
 ```sh
-wrangler deploy --config packages/fumiiro/wrangler.jsonc
-wrangler secret put FUMIIRO_TOKEN --config packages/fumiiro/wrangler.jsonc
+pnpm --filter fumiiro prepare:deploy basic
+pnpm --filter fumiiro exec wrangler deploy -c dist/wrangler.basic.json
 ```
 
-十分な長さのランダムなトークンを設定してください。未設定のWorkerは原稿を受け付けません。手元では同じトークンをシークレット管理ツールから `FUMIIRO_TOKEN` に渡し、WorkerのHTTPS URLを `FUMIIRO_ENDPOINT` に設定します。
+CLIは `FUMIIRO_ENDPOINT` にWorkerのHTTPSオリジンを設定し、`cloudflared access login "$FUMIIRO_ENDPOINT"` でログインします。セッションの期限が切れたら再ログインします。自動処理用にはAccessで対象を限定したService Authポリシーを別途作り、`CF_ACCESS_CLIENT_ID` と `CF_ACCESS_CLIENT_SECRET` をシークレット管理ツールから渡せます。
 
 ## 原稿を確認する
 
@@ -35,7 +98,12 @@ diff -u draft.md revised.md
 
 Cloudflareに非公開R2バケット（DOCUMENTS）、D1データベース（DB）、1024次元のcosine検索用Vectorizeインデックス（INDEX）を用意します。利用料が発生する場合があります。
 
-`packages/fumiiro` で `wrangler.library.example.jsonc` を `wrangler.library.jsonc` にコピーし、各リソース名とD1のIDを設定します。対象DBと復元点を確認し、`migrations/0001_library.sql` と `migrations/0002_feedback.sql` で文書・検索対象・文体・選好を管理するテーブルを作成します。以後のデプロイとトークン設定では `wrangler.library.jsonc` を指定してください。
+`packages/fumiiro` で `wrangler.library.example.jsonc` を `wrangler.library.jsonc` にコピーし、各リソース名とD1のIDを設定します。対象DBと復元点を確認し、`migrations/0001_library.sql` と `migrations/0002_feedback.sql` で文書・検索対象・文体・選好を管理するテーブルを作成します。Access設定も `wrangler.library.jsonc` に保存します。ビルド後、リポジトリのルートから次のコマンドで設定と配信用ファイルをまとめてデプロイします。
+
+```sh
+pnpm --filter fumiiro prepare:deploy library
+pnpm --filter fumiiro exec wrangler deploy -c dist/wrangler.library.json
+```
 
 ### 同期・検索・校正
 
@@ -52,16 +120,16 @@ node cli.mjs rewrite --project team draft.txt > revised.txt
 - R2に原文を保存し、コードフェンス内を除く本文を [BGE-M3](https://developers.cloudflare.com/workers-ai/models/bge-m3/) でベクトル化します。全件の登録受付後、D1で検索対象を切り替えます。Vectorizeへの反映には時間差があります。旧版はストレージに残ります。
 - 検索では先頭4,000コード単位を使い、上位40件から現行の文書を最大3件選びます。過去版が多い場合など、候補が少なくなることがあります。
 - `review` と `rewrite` は参照したファイル名を標準エラーに出力します。`--project` を省略すると参考文を検索しません。
-- プロジェクトは検索範囲を分けます。同じトークンで全プロジェクトにアクセスできるため、アクセス権を分ける場合はWorkerと保存先を分けてください。
+- プロジェクトは検索範囲を分けます。Accessの許可ユーザーは全プロジェクトにアクセスできるため、アクセス権を分ける場合はWorkerと保存先を分けてください。
 
 ## Studio
 
-WorkerのルートURLを開き、FUMIIRO_TOKENを入力します。トークンはブラウザのメモリに保持します。切断またはページの再読み込みで接続を終了します。
+Workerを開き、Cloudflare Accessでログインしてプロジェクトを作成・選択します。
 
-1. 上部のプロジェクト欄に英数字、ハイフン、下線で名前を入力し、フォーカスを外します。新規の場合は「文体と学習」で方針を保存します。
-2. 「参考文」で参照を許可したファイルを選び、検索対象を入れ替えます。反映後、検索で確認します。
-3. 「推敲」でレビューや校正を実行します。どちらを残すか本人が決めたときだけ、採用ボタンでペアを記録します。誤字や事実の訂正を文体の好みとして記録しないようにしてください。
-4. 「文体と学習」で学習を実行します。「推敲」で候補の順位を確認し、「履歴」で直近25件の選択と10回の学習結果を確認できます。
+- **推敲** でレビュー、校正、コピーができます。両方の文体を比べて好みを選んだときだけ、採用を記録してください。メモは学習に使いません。誤字や事実の訂正だけなら記録しないでください。
+- **参考文** は検索のお手本です。追加・更新の差分を確認して反映してください。全件置き換えは明示的に選択したときだけです。検索対象から外してもR2などの保存データは残ります。
+- **好みの記録** では採用ペアを確認し、学習前の選択を取り消せます。文体特徴の異なる新しいペアがあれば学習・再学習できます。学習後は直ちに新しいモデルが有効になります。
+- **文体設定** では毎回の指示を編集し、学習結果と直近10回のモデルを確認できます。
 
 ### CLIでの操作例
 
@@ -83,14 +151,42 @@ node cli.mjs documents-list --project team
 
 ## Remote MCP
 
-接続先はWorkerのオリジンに `/mcp` を付けたURLです。Streamable HTTPのステートレスなJSON応答に対応します。認証はBearerトークンです。Codexの設定例は以下です。
-
-```toml
-[mcp_servers.fumiiro]
-url = "https://your-worker.example.org/mcp"
-bearer_token_env_var = "FUMIIRO_TOKEN"
-```
+接続先はWorkerのオリジンに `/mcp` を付けたURLです。Streamable HTTPのステートレスなJSON応答に対応します。Cloudflare Accessの認証ヘッダーに対応するクライアントを使用します。個人用のセッションを使う場合は、`cloudflared access token --app "$FUMIIRO_ENDPOINT"` の出力を秘密情報として扱い、`cf-access-token` ヘッダーに渡します。サービス用にはService Authポリシーを設定した上で、`CF-Access-Client-Id` と `CF-Access-Client-Secret` を使用できます。
 
 参照・推論用ツールは `projects`、`profile`、`search`、`review`、`rewrite`、`history`、`rank` です。`prefer` は本人が選んだ2つの文章を記録し、`train` は学習を実行します。外部処理を許可した文章だけを渡してください。採用・不採用の本文と理由はD1に保存されます。
 
 旧環境については[従来の資料](LEGACY.ja.md)と[ローカル学習の手順](runtimes/README.ja.md)を参照してください。
+
+## Git の修正履歴から文体の学習候補を集める
+
+対象リポジトリのルートで実行します。以下は隣に Fumiiro がある場合の例です。通常の Markdown・MDX・テキストも扱えます。
+
+```sh
+node ../fumiiro/packages/fumiiro/cli.mjs revisions --project team --folder docs --branch main install
+```
+
+公開フラグを持つ文書に限定する場合は、すべての操作に `--published-only` を追加します。変更前後と現在の3版で YAML の先頭ブロックに独立した `published: true` 行がある文書だけが対象です。公開日時指定のある文書は除外します。配信サイトの状態は照合しません。
+
+`install` は履歴を遡り、現在のクローンの post-commit、post-merge、post-rewrite に自動収集を登録します。別のフックや独自の hooksPath を検出したら上書きしません。その場合は既存フックから同じ引数で `collect` を呼んでください。ローカルのフックはクローンごとに設定します。Node.js や CLI の配置を変えた場合は再インストールしてください。
+
+指定ブランチの第一親をたどり、同じパスに残る文書の本文を行単位で比較します。類似度と長さ、数字、英単語、否定表現、コードなどを使って絞り込み、修正後の文が現行版に残るペアを候補にします。改名・改行をまたぐ修正や大幅な書き直しは取りこぼすことがあります。自動生成と本人の変更は Git から確実には区別できません。
+
+候補は Git 共通ディレクトリの `fumiiro/<project>/candidates.jsonl` に保存し、対象から外れた本文は次回収集時に取り除きます。判断結果は本文を含まない `decisions.json` に保存します。フックは外部送信や再学習を行いません。
+
+### articles-for-zenn での操作
+
+```sh
+bun run fumiiro:revisions install
+bun run fumiiro:revisions collect
+bun run fumiiro:revisions list
+bun run fumiiro:revisions approve <ID>
+bun run fumiiro:revisions skip <ID>
+bun run fumiiro:revisions send
+bun run fumiiro -- train --project articles-for-zenn
+```
+
+`list` のマイナスが修正前、プラスが修正後です。事実の訂正、仕様変更、本人の好みによらない修正は除外します。承認・除外は複数の ID を指定できます。`send` は承認済みの前後の本文、コミットID、パスを設定先に送信します。送信に成功したペアは再送しません。送信後の記録は記事の非公開化やフックの解除では削除されません。自動収集を止めるには `bun run fumiiro:revisions uninstall` を実行します。
+
+## Studioの開発とテスト
+
+`pnpm --filter fumiiro typecheck` で型を確認し、`pnpm --filter fumiiro test` でAPIとCLIを検証できます。`pnpm --filter fumiiro test:studio` はビルド後にローカルのWranglerとChromeを使い、テスト用のD1で採用記録、学習、比較、プロジェクト切り替えを検証します。Chromeのインストールが必要です。テスト用のWorkerには本番のストレージやWorkers AIを接続しません。

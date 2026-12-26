@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import worker from "./worker.mjs";
+import worker, { handleAuthorized } from "./worker.mjs";
 
-const call = (task, run, text = "文章だ。", token = "test") =>
-  worker.fetch(
+const call = (task, run, text = "文章だ。", denied = false) =>
+  (denied ? worker.fetch : handleAuthorized)(
     new Request("https://example.org/v1/" + task, {
       method: "POST",
-      headers: { authorization: "Bearer " + token },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({ text }),
     }),
-    { FUMIIRO_TOKEN: "test", FUMIIRO_MODEL: "model", AI: { run } },
+    { FUMIIRO_MODEL: "model", AI: { run } },
   );
 test("reject unauthorized, empty and oversized requests before inference", async () => {
-  assert.equal((await call("review", null, "文章", "wrong")).status, 401);
+  assert.equal((await call("review", null, "文章", true)).status, 401);
   assert.equal((await call("review", null, "")).status, 400);
   assert.equal((await call("review", null, "a".repeat(16001))).status, 413);
 });
@@ -50,20 +50,7 @@ test("do not return truncated output or upstream errors", async () => {
   );
 });
 
-test("Studio requires no embedded credentials and only accepts same-origin MCP requests", async () => {
-  const response = await worker.fetch(new Request("https://example.org/"), {
-    FUMIIRO_TOKEN: "private-token",
-  });
-  const html = await response.text();
-  assert.ok(!html.includes("private-token"));
-  const nonce = html.match(/<script nonce="([^"]+)">/)[1];
-  assert.ok(
-    response.headers.get("content-security-policy").includes("nonce-" + nonce),
-  );
-  const script = html
-    .split('<script nonce="' + nonce + '">')[1]
-    .split("</script>")[0];
-  assert.doesNotThrow(() => new Function(script));
+test("MCP requires authorization and rejects cross-origin requests", async () => {
   for (const [headers, status] of [
     [{}, 401],
     [
@@ -76,7 +63,7 @@ test("Studio requires no embedded credentials and only accepts same-origin MCP r
   ]) {
     const denied = await worker.fetch(
       new Request("https://example.org/mcp", { method: "POST", headers }),
-      { FUMIIRO_TOKEN: "private-token" },
+      {},
     );
     assert.equal(denied.status, status);
   }

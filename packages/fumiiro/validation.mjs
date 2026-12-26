@@ -1,0 +1,60 @@
+import * as v from "valibot";
+const project = v.pipe(v.string(), v.regex(/^[a-zA-Z0-9_-]{1,64}$/));
+const content = (max) =>
+  v.pipe(
+    v.string(),
+    v.maxLength(max),
+    v.nonEmpty(),
+    v.check((x) => !!x.trim()),
+  );
+const text = content(16000);
+const task = v.object({ project: v.optional(project), text });
+const scope = v.object({ project });
+const docId = v.pipe(v.string(), v.regex(/^[0-9a-f]{48}$/));
+const ids = v.pipe(v.array(docId), v.maxLength(1000));
+export const schemas = {
+  projects: v.object({}),
+  profile: scope,
+  history: v.object({
+    project,
+    offset: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 0),
+  }),
+  create: scope,
+  undo: v.object({
+    project,
+    id: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  }),
+  document: v.object({ project, id: docId }),
+  train: scope,
+  "documents-list": scope,
+  review: task,
+  rewrite: task,
+  search: v.object({ project, text }),
+  configure: v.object({
+    project,
+    instructions: v.pipe(v.string(), v.maxLength(2000)),
+  }),
+  prefer: v.pipe(
+    v.object({
+      project,
+      chosen: text,
+      rejected: text,
+      reason: v.optional(v.pipe(v.string(), v.maxLength(500))),
+    }),
+    v.check((x) => x.chosen.trim() !== x.rejected.trim()),
+  ),
+  rank: v.object({
+    project,
+    candidates: v.pipe(v.array(text), v.minLength(2), v.maxLength(10)),
+  }),
+  documents: v.object({
+    project,
+    source: content(300),
+    title: content(500),
+    body: content(150000),
+  }),
+  activate: v.pipe(
+    v.object({ project, ids, expected: v.optional(ids) }),
+    v.check((x) => x.ids.length > 0 || !!x.expected?.length),
+  ),
+};

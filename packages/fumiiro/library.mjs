@@ -1,3 +1,6 @@
+import { documentId } from "./document-id.mjs";
+import { and, eq, sql } from "drizzle-orm";
+import { database, documents, library } from "./db.mjs";
 const embeddingModel = "@cf/baai/bge-m3";
 
 export function sections(body) {
@@ -35,31 +38,13 @@ async function embed(env, text) {
 }
 export async function stage(env, input) {
   const { source, title, body, project } = input;
-  if (
-    typeof source !== "string" ||
-    !source.trim() ||
-    source.length > 300 ||
-    typeof title !== "string" ||
-    !title.trim() ||
-    title.length > 500 ||
-    typeof body !== "string" ||
-    !body.trim() ||
-    body.length > 150000
-  )
-    return new Response(null, { status: 400 });
-  const key = JSON.stringify({ project, source, title, body });
-  const hash = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(key),
-  );
-  const id = Array.from(new Uint8Array(hash).slice(0, 24), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
-  const hit = await env.DB.prepare(
-    "SELECT chunks FROM documents WHERE project=? AND id=?",
-  )
-    .bind(project, id)
-    .first();
+  const id = await documentId(input);
+  const db = database(env.DB);
+  const hit = await db
+    .select({ chunks: documents.chunks })
+    .from(documents)
+    .where(and(eq(documents.project, project), eq(documents.id, id)))
+    .get();
   if (hit) return Response.json({ id, chunks: hit.chunks, cached: true });
   const chunks = sections(body);
   if (!chunks.length || chunks.length > 256)
@@ -77,41 +62,54 @@ export async function stage(env, input) {
     JSON.stringify({ source, title, body, chunks }),
   );
   await env.INDEX.upsert(vectors);
-  await env.DB.prepare(
-    "INSERT OR IGNORE INTO documents(project,id,source,chunks) VALUES(?,?,?,?)",
-  )
-    .bind(project, id, source, chunks.length)
+  await db
+    .insert(documents)
+    .values({ project, id, source, chunks: chunks.length })
+    .onConflictDoNothing()
     .run();
   return Response.json({ id, chunks: chunks.length, cached: false });
 }
-export async function activate(env, project, ids) {
-  if (
-    !Array.isArray(ids) ||
-    !ids.length ||
-    ids.length > 1000 ||
-    ids.some((id) => typeof id !== "string" || !/^[0-9a-f]{48}$/.test(id))
-  )
-    return new Response(null, { status: 400 });
+export async function documentBody(env, project, id) {
+  const active = await database(env.DB).get(
+    sql`SELECT 1 as found FROM library, json_each(library.ids) WHERE project=${project} AND value=${id}`,
+  );
+  if (!active) return new Response(null, { status: 404 });
+  const file = await env.DOCUMENTS.get(
+    "documents/" + project + "/" + id + ".json",
+  );
+  if (!file) return new Response(null, { status: 404 });
+  const { source, title, body } = await file.json();
+  return Response.json(
+    { source, title, body },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
+export async function activate(env, project, ids, expected) {
+  const db = database(env.DB);
   const json = JSON.stringify(ids);
-  const row = await env.DB.prepare(
-    "SELECT COUNT(DISTINCT source) AS n FROM documents WHERE project=? AND id IN (SELECT value FROM json_each(?))",
-  )
-    .bind(project, json)
-    .first();
+  const row = await db.get(
+    sql`SELECT COUNT(DISTINCT source) AS n FROM documents WHERE project=${project} AND id IN (SELECT value FROM json_each(${json}))`,
+  );
   if (row.n !== ids.length) return new Response(null, { status: 409 });
-  await env.DB.prepare(
-    "INSERT OR REPLACE INTO library(project,ids) VALUES(?,?)",
-  )
-    .bind(project, json)
-    .run();
+  const result = await db.run(sql`INSERT INTO library(project,ids)
+ SELECT ${project},${json} WHERE ${expected === undefined ? 1 : 0}=1 OR COALESCE((SELECT ids FROM library WHERE project=${project}),'[]')=${JSON.stringify(expected ?? [])}
+ ON CONFLICT(project) DO UPDATE SET ids=excluded.ids,synced_at=CURRENT_TIMESTAMP`);
+  if (!result.meta.changes)
+    return Response.json(
+      { error: "別の画面で参考文が更新されました。一覧を再取得してください。" },
+      { status: 409 },
+    );
   return Response.json({ documents: ids.length });
 }
 export async function search(env, project, text) {
-  const row = await env.DB.prepare("SELECT ids FROM library WHERE project=?")
-    .bind(project)
-    .first();
+  const row = await database(env.DB)
+    .select()
+    .from(library)
+    .where(eq(library.project, project))
+    .get();
   if (!row) return [];
   const active = new Set(JSON.parse(row.ids));
+  if (!active.size) return [];
   const [vector] = await embed(env, [text.slice(0, 4000)]);
   const { matches } = await env.INDEX.query(vector, {
     topK: 40,

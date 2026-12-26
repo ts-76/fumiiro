@@ -10,7 +10,8 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker from "./worker.mjs";
+import { handleAuthorized } from "./worker.mjs";
+const worker = { fetch: handleAuthorized };
 import { sections } from "./library.mjs";
 
 function fixture() {
@@ -31,7 +32,6 @@ function fixture() {
     vectors = [],
     prompts = [];
   const env = {
-    FUMIIRO_TOKEN: "test",
     FUMIIRO_MODEL: "model",
     DB: {
       prepare(sql) {
@@ -39,9 +39,9 @@ function fixture() {
           bind(...args) {
             const s = db.prepare(sql);
             return {
-              first: () => s.get(...args),
+              raw: async () => s.all(...args).map(Object.values),
               run: () => ({ meta: s.run(...args) }),
-              all: () => ({ results: s.all(...args) }),
+              all: async () => ({ results: s.all(...args) }),
             };
           },
         };
@@ -72,7 +72,7 @@ function fixture() {
     worker.fetch(
       new Request("https://example.org/v1/" + path, {
         method: "POST",
-        headers: { authorization: "Bearer test" },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify(data),
       }),
       env,
@@ -178,7 +178,6 @@ test("CLI sync, search and rewrite with synthetic files over loopback", async (t
         cwd: dir,
         env: {
           FUMIIRO_ENDPOINT: "http://127.0.0.1:" + server.address().port,
-          FUMIIRO_TOKEN: "test",
         },
       },
     );
@@ -239,7 +238,7 @@ test("manual choice, idempotent training, temporal validation and project isolat
       .fetch(
         new Request("https://example.org/mcp", {
           method: "POST",
-          headers: { authorization: "Bearer test" },
+          headers: { "content-type": "application/json" },
           body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
         }),
         env,
@@ -259,4 +258,65 @@ test("manual choice, idempotent training, temporal validation and project isolat
     (await rpc("tools/call", { name: "activate" })).error.code,
     -32602,
   );
+});
+test("document preview is project scoped and stale edits cannot replace newer selections", async () => {
+  const { call } = fixture();
+  const project = "sources";
+  const upload = async (source) =>
+    (
+      await (
+        await call("documents", {
+          project,
+          source,
+          title: source,
+          body: "見本です。",
+        })
+      ).json()
+    ).id;
+  const a = await upload("a.md"),
+    b = await upload("b.md");
+  const apply = (ids, expected) => call("activate", { project, ids, expected });
+  assert.equal((await apply([b, a], [])).status, 200);
+  const list = await (await call("documents-list", { project })).json();
+  assert.deepEqual(
+    list.documents.map((d) => d.id),
+    [b, a],
+  );
+  assert.equal(
+    (await (await call("document", { project, id: a })).json()).body,
+    "見本です。",
+  );
+  assert.equal(
+    (await call("document", { project: "other", id: a })).status,
+    404,
+  );
+  assert.equal((await apply([b], [b, a])).status, 200);
+  assert.equal((await apply([a], [b, a])).status, 409);
+  assert.equal((await call("document", { project, id: a })).status, 404);
+  assert.equal((await apply([], [b])).status, 200);
+  assert.equal((await apply([a], [])).status, 200);
+});
+test("new choices can be undone until training, opposite duplicates are refused", async () => {
+  const { call } = fixture();
+  const send = (action, input = {}) =>
+    call(action, { project: "owner", ...input });
+  const pair = { chosen: "採用です。", rejected: "採用だ。" };
+  assert.equal((await send("create")).status, 200);
+  assert.equal((await send("create")).status, 409);
+  await send("prefer", pair);
+  assert.equal(
+    (await send("prefer", { chosen: pair.rejected, rejected: pair.chosen }))
+      .status,
+    409,
+  );
+  const latest = async () =>
+    (await (await send("history")).json()).revisions[0].id;
+  const pending = async () => (await (await send("profile")).json()).pending;
+  assert.equal(await pending(), 1);
+  assert.equal((await send("undo", { id: await latest() })).status, 200);
+  assert.equal(await pending(), 0);
+  await send("prefer", pair);
+  await send("train");
+  assert.equal(await pending(), 0);
+  assert.equal((await send("undo", { id: await latest() })).status, 409);
 });

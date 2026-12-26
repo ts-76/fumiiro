@@ -1,3 +1,7 @@
+catalogs:
+  studio:
+    vite: "^8.4.2"
+    "@vitejs/plugin-react": "^6.4.0"
 packages:
   - "packages/*"
   - "e2e/*"
@@ -38,6 +42,18 @@ embedReadme: true
 # a dependency's devDependencies, so `catalog:` there is never resolved
 # at install time.
 catalog:
+  "jsonc-parser": "3.3.1"
+  "yaml": "2.9.1"
+  "esbuild": "0.28.2"
+  "jose": "^6.1.0"
+  "@astryxdesign/core": "0.7.35"
+  "@astryxdesign/theme-neutral": "0.7.35"
+  "@stylexjs/stylex": "^0.19.2"
+  "lucide-react": "1.96.0"
+  "wrangler": "4.176.0"
+  "valibot": "^1.1.0"
+  "drizzle-orm": "^0.45.0"
+  "void": "1.20.0"
   "@eslint/js": "^10.0.1"
   "@fontsource-variable/geist": "^5.1.0"
   "@fontsource-variable/geist-mono": "^5.1.0"
