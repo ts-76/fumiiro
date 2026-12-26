@@ -1,8 +1,9 @@
 {
-  "name": "arkor-root",
+  "name": "fumiiro-root",
   "private": true,
   "type": "module",
   "scripts": {
+    "fumiiro": "node packages/fumiiro/cli.mjs",
     "build": "turbo run build",
     "check:no-em-dash": "node scripts/check-no-em-dash.mts",
     "dev": "turbo run dev",

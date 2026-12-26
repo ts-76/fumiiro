@@ -1,0 +1,11 @@
+{
+  "name": "fumiiro",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "fumiiro": "./cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test worker.test.mjs"
+  }
+}

@@ -1,181 +1,30 @@
-**セルフホスト版** · [Studio、LoRA 学習、推論をローカルで試す](runtimes/README.ja.md)。以下はサービス終了前のクラウド版の資料です。
+# Fumiiro（文色）
 
-<p align="center">
-  <img src="assets/oddphin-rounded.png" alt="Arkor のマスコット Oddphin" width="96">
-</p>
+技術記事のMarkdownを自分のCloudflare Workerへ送り、文体のレビューや校正を依頼するツールです。ローカルにはNode.jsを用意します。
 
-<h1 align="center">Arkor</h1>
+## Workerの準備
 
-<h3 align="center">オープンウェイト LLM をファインチューニングするための TypeScript フレームワーク</h3>
-
-<p align="center">
-  TypeScript アプリと同じ開発体験で、カスタムなオープンウェイトモデルのトレーニングからデプロイまでを一気通貫で行えます。
-  型安全な設定、ローカル Studio (Web UI) によるトレーニングの起動と監視、そしてマネージド GPU を提供します。
-</p>
-
-<p align="center">
-  <a href="https://www.npmjs.com/package/arkor"><img src="https://img.shields.io/npm/v/arkor?label=arkor&color=000" alt="npm"></a>
-  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-MIT-000" alt="MIT"></a>
-  <img src="https://img.shields.io/badge/node-%E2%89%A522.22.0-000" alt="node ≥22.22.0">
-  <img src="https://img.shields.io/badge/status-alpha-orange" alt="alpha">
-  <a href="https://discord.arkor.ai/"><img src="https://img.shields.io/badge/discord-join-5865F2" alt="Discord"></a>
-</p>
-
-<p align="center">
-  <a href="#クイックスタート"><strong>クイックスタート</strong></a> &nbsp;·&nbsp;
-  <a href="#なぜ-arkor-か"><strong>なぜ Arkor か</strong></a> &nbsp;·&nbsp;
-  <a href="https://docs.arkor.ai"><strong>ドキュメント</strong></a>
-</p>
-
-<p align="center">
-  <a href="README.md">English</a>
-</p>
-
-> [!WARNING]
-> Arkor は **alpha** 段階です。API は予告なく変更されます。
-
-## クイックスタート
-
-```bash
-pnpm create arkor my-arkor-app
-cd my-arkor-app
-pnpm dev
+```sh
+wrangler deploy --config packages/fumiiro/wrangler.jsonc
+wrangler secret put FUMIIRO_TOKEN --config packages/fumiiro/wrangler.jsonc
 ```
 
-**サインアップ不要:**
-`arkor dev` は **Studio** と呼ばれるローカル Web UI を `http://localhost:4000` で開きます。初回起動時に使い捨ての匿名ワークスペースをプロビジョニングするので、すぐに実際のトレーニング実行を開始できます。
+十分な長さのランダムなトークンを設定してください。未設定のWorkerは原稿を受け付けません。手元では同じトークンをシークレット管理ツールから `FUMIIRO_TOKEN` に渡し、WorkerのHTTPS URLを `FUMIIRO_ENDPOINT` に設定します。
 
-後からアカウントに紐付けたい場合は `arkor login --oauth` を実行してください。
+## 原稿を確認する
 
-### テンプレートを選ぶ
-
-スキャフォルダーがどのテンプレートを使うかを尋ねます。
-3 つすべてが同じ小さなオープンウェイトベースモデル (`gemma-4-E4B-it`) と HuggingFace 上の厳選されたパブリックデータセットを組み合わせており、最初の実行は数分で完了します。
-
-| テンプレート | タスク           | 例                                                                                               | データセット                | 推定トレーニング時間 |
-| ------------ | ---------------- | ------------------------------------------------------------------------------------------------ | --------------------------- | -------------------- |
-| `triage`     | サポートトリアージ | `"Can't log in"` → `{category: "auth", urgency: "high", summary: "...", nextAction: "..."}`      | `arkorlab/triage-demo`      | 約 7 分              |
-| `translate`  | 翻訳             | `"パスワードを忘れました"` → `{translation: "I forgot my password", detectedLanguage: "ja"}`     | `arkorlab/translate-demo`   | 約 7 分              |
-| `redaction`  | PII 削除         | `"Email john@x.com"` → `{redactedText: "Email [REDACTED]", redactedCount: 1, tags: ["EMAIL"]}`   | `arkorlab/redaction-demo`   | 約 12 分             |
-
-`pnpm create arkor my-arkor-app --template triage` のようにプロンプトをスキップできます。
-
-## なぜ Arkor か
-
-カスタムなオープンウェイトモデルが今日現実的な選択肢となっているのは、Python ML エコシステムでの長年の取り組みと、それを築き上げた人々や企業のおかげです。
-Arkor はその基盤の上に立っています。
-
-私たちが欲しかった、しかし見つからなかったのは、TypeScript と Node の開発者がすでに行っている働き方に馴染む道筋でした。ファインチューニング、評価、推論サービスがプロダクトと同じコードベースに同居し、同じエディター、型、レビューフローで扱えるようなワークフローです。
-
-別ファイルの設定ではなく型安全な config を。開発ループのためのローカル Studio を。
-
-私たちが何度も立ち返るフレーズはこれです。**プロダクトを送り出すのと同じ方法でモデルを送り出す。** これが正しいと感じるなら、あなたが対象ユーザーです。
-
-## 今動くもの
-
-- [x] **1 ファイルでオープンウェイト LLM をファインチューニング。** `createTrainer({ model, dataset, lora, ... })` が、指定したベースモデルに対して LoRA トレーニングを実行します。
-- [x] **エンドツーエンドで動く 3 つの厳選テンプレート。** `triage`、`translate`、`redaction` は同じ Gemma 4 ベースとパブリック HuggingFace データセットを組み合わせ、数分で完走します。
-- [x] **ダッシュボードではなくコードでトレーニングに反応。** ライフサイクルコールバック (`onStarted`、`onLog`、`onCheckpoint`、`onCompleted`、`onFailed`) は、クラウドからストリーミングされる実行に応じて、完全に型付けされた状態で発火します。
-- [x] **実行が終わる前にモデルを軽くチェック。** `onCheckpoint` の中から、トレーニング中のモデルに対して `infer({ messages })` を呼び出せます。
-- [x] **ローカル Studio で実行を見守る。** `arkor dev` は、ジョブ一覧、ライブの loss チャート、ログテール、ファインチューニング済みモデルとチャットできる Playground を備えた UI を開きます。
-- [x] **アカウントなしで試す。** `arkor dev` はそのまま新しい匿名ワークスペースで起動します。アカウントに紐付けたい場合は `arkor login --oauth` で Arkor Cloud の OAuth (PKCE) フローを開始してください。
-
-## これから来るもの
-詳細な[ロードマップ](https://docs.arkor.ai/ja/roadmap) はドキュメントに掲載されています。
-
-## API のさわり
-
-```ts
-// src/arkor/trainer.ts
-import { createTrainer } from "arkor";
-
-export const trainer = createTrainer({
-  name: "support-bot-v1",
-  model: "unsloth/gemma-4-E4B-it",
-  dataset: { type: "huggingface", name: "arkorlab/triage-demo" },
-  lora: { r: 16, alpha: 16 },
-  maxSteps: 100,
-  callbacks: {
-    onLog: ({ step, loss }) => console.log(`step=${step} loss=${loss}`),
-    onCheckpoint: async ({ step, infer }) => {
-      const res = await infer({ messages: [{ role: "user", content: "Hello!" }] });
-      console.log(`ckpt @ ${step}:`, await res.text());
-    },
-  },
-});
+```sh
+node packages/fumiiro/cli.mjs review draft.md
+node packages/fumiiro/cli.mjs rewrite draft.md > revised.md
+diff -u draft.md revised.md
 ```
 
-```ts
-// src/arkor/index.ts  ← `arkor dev` / `arkor build` から発見される
-import { createArkor } from "arkor";
-import { trainer } from "./trainer";
+標準入力にも対応しています。原稿は1回あたりUTF-16で16,000コード単位までです。長い記事は見出しごとに分け、校正後の数値、否定、コード、URLを必ず原稿と照合してください。
 
-export const arkor = createArkor({ trainer });
-```
+送信した本文はWorkers AIで処理され、利用料が発生する場合があります。既定モデルは [Qwen 3.8 27B](https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/) です。現時点ではプロンプトによる校正に対応します。
 
-`src/arkor/index.ts` が CLI と Studio が探しに行くファイルです。
-`trainer` は同じ階層の別ファイルに置き、`createArkor` 経由で登録します。
+## 今後の構成
 
-<!--
-  Studio screenshots go here once captured:
-    - assets/studio-jobs.png        Jobs list
-    - assets/studio-chart.png       Live loss + log tail
-    - assets/studio-playground.png  Playground chat
--->
+このモノレポに、R2での原稿管理、Workers AIとVectorizeによる事例検索、D1への採否の記録、選好モデルの学習を集約する予定です。記事リポジトリからはCLIまたはAPIを利用します。
 
-## プロジェクトの中身
-
-```
-my-arkor-app/
-├── src/arkor/
-│   ├── index.ts        # createArkor({ trainer })  ← CLI / Studio から発見される
-│   └── trainer.ts      # createTrainer({ ... })
-├── arkor.config.ts
-├── .arkor/             # 状態 + ビルド成果物 (gitignore 済み)
-└── package.json        # dev / build / start
-```
-
-## CLI
-
-| コマンド                                            | 用途                                                                  |
-| -------------------------------------------------- | --------------------------------------------------------------------- |
-| `arkor init`                                       | カレントディレクトリに新しいプロジェクトをスキャフォールド             |
-| `arkor login` / `arkor logout` / `arkor whoami`    | Arkor Cloud の OAuth (PKCE) / 匿名トークン                            |
-| `arkor dev`                                        | ローカル Studio Web UI を起動                                         |
-| `arkor build`                                      | `src/arkor/index.ts` を `.arkor/build/index.mjs` にバンドル           |
-| `arkor start`                                      | ビルド成果物を実行 (なければ自動ビルド)                               |
-
-スキャフォールド済みプロジェクトでは `pnpm dev` が `arkor dev` に解決されるので、ほとんどのワークフローはそのコマンド 1 つの裏に収まります。
-
-## アーキテクチャ
-
-`arkor dev` は [Hono](https://hono.dev) サーバーを `127.0.0.1:4000` で起動し、同一オリジンから Vite + React SPA を配信します。
-
-SPA は起動ごとの CSRF トークンでゲートされた `/api/*` ルート (ループバック専用、DNS リバインディング対策の `Host` ヘッダーガード付き) を通じてあなたのコードと通信します。あなたのコードは認証付き HTTPS で Arkor トレーニングバックエンドと通信します。
-
-トレーニングはマネージド GPU 上で実行され、チェックポイントは SSE イベントとしてストリームバックされ、プロセス内であなたの `callbacks.*` を発火させます。
-
-## リポジトリ
-
-| パッケージ                                     | 内容                                            |
-| ---------------------------------------------- | ----------------------------------------------- |
-| [`arkor`](packages/arkor)                      | SDK + CLI + バンドル済みローカル Studio         |
-| [`create-arkor`](packages/create-arkor)        | `pnpm create arkor` スキャフォルダー            |
-| [`docs`](docs)                                 | [docs.arkor.ai](https://docs.arkor.ai) のソース |
-
-Node.js 22.22.0+ が必要です。
-(このリポジトリへの貢献には Node.js 24、できれば最新版の利用を推奨します。)
-
-pnpm / npm / yarn / bun で動作します。
-
-## 貢献を歓迎します
-
-- 動いてほしいモデル + データセット + ワークフローについて **[Issue を立ててください](https://github.com/arkorlab/arkor/issues/new)**。すべて読んでいます。
-- `0.1` に向かう過程の更新を受け取りたければ **リポジトリにスターを** ください。
-- ライブな議論や早期アクセスの通知が欲しければ **[Discord に参加](https://discord.arkor.ai/)** してください。
-
-開発セットアップについては [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) を参照してください。
-
-## ライセンス
-
-[MIT](LICENSE.md)
+旧環境の再現には[従来の資料](LEGACY.ja.md)と[ローカル学習の手順](runtimes/README.ja.md)を参照してください。

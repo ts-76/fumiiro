@@ -52,3 +52,8 @@ Thumbs.db
 .arkor/
 .venv/
 __pycache__/
+
+# Fumiiro Worker
+.wrangler/
+.dev.vars
+.dev.vars.*
