@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type RefObject } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import {
   Copy,
@@ -9,6 +9,7 @@ import {
   Clock,
 } from "lucide-react";
 import { request, dateTime } from "./api";
+import { Policies } from "./policies";
 
 export function Guide() {
   const [message, setMessage] = useState("");
@@ -62,7 +63,7 @@ export function Guide() {
     </article>
   );
 }
-function useLoad<T>(load: () => Promise<T>) {
+export function useLoad<T>(load: () => Promise<T>) {
   const [data, set] = useState<T>();
   const [error, fail] = useState("");
   useEffect(() => {
@@ -260,7 +261,10 @@ function Overview({
       )}
       {profile.instructions && (
         <article>
-          <h2>文体方針</h2>
+          <header>
+            <h2>文体方針</h2>
+            <Button label="編集" variant="ghost" onClick={() => open(3)} />
+          </header>
           <pre>{profile.instructions}</pre>
         </article>
       )}
@@ -365,13 +369,16 @@ export function Workspace({
   project,
   page,
   open,
+  unsaved,
 }: {
   project: string;
   page: number;
   open: (n: number) => void;
+  unsaved: RefObject<boolean>;
 }) {
   if (page === 1) return <Documents project={project} />;
   if (page === 2) return <Records project={project} />;
+  if (page === 3) return <Policies project={project} unsaved={unsaved} />;
   return <Overview project={project} open={open} />;
 }
 

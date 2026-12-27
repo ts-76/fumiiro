@@ -140,22 +140,28 @@ export async function preferences(
         comparison: await compare(orm, p),
       });
     case "configure": {
-      const { instructions } = input;
-      if (input.purpose) {
-        await orm.run(
-          sql`INSERT INTO writing_purposes(project,purpose,instructions) VALUES(${p},${input.purpose},${instructions}) ON CONFLICT(project,purpose) DO UPDATE SET instructions=excluded.instructions`,
-        );
-        return Response.json({ purpose: input.purpose, instructions });
-      }
-      await orm
-        .insert(profiles)
-        .values({ project: p, instructions })
-        .onConflictDoUpdate({ target: profiles.project, set: { instructions } })
-        .run();
-      return Response.json({ instructions });
+      const { purpose, instructions } = input;
+      // Editors send the text they loaded so they never overwrite a newer policy.
+      const expected = input.expected ?? null;
+      const result = await orm.run(
+        purpose
+          ? sql`INSERT INTO writing_purposes(project,purpose,instructions) VALUES(${p},${purpose},${instructions}) ON CONFLICT(project,purpose) DO UPDATE SET instructions=excluded.instructions WHERE ${expected} IS NULL OR instructions=${expected}`
+          : sql`INSERT INTO profiles(project,instructions) VALUES(${p},${instructions}) ON CONFLICT(project) DO UPDATE SET instructions=excluded.instructions WHERE ${expected} IS NULL OR instructions=${expected}`,
+      );
+      return result.meta.changes
+        ? Response.json({ purpose, instructions })
+        : bad(
+            "別の場所で方針が更新されました。入力内容を控えて、再読み込みしてください。",
+            409,
+          );
     }
     case "profile":
-      return Response.json(await profile(db, p, input.purpose));
+      return Response.json({
+        ...(await profile(db, p, input.purpose)),
+        purposes: await orm.all(
+          sql`SELECT purpose,instructions FROM writing_purposes WHERE project=${p} AND instructions<>'' ORDER BY purpose`,
+        ),
+      });
     case "history":
       return Response.json({
         revisions: await orm

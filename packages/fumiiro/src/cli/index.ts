@@ -27,7 +27,7 @@ fumiiro sync [--project NAME] [--dry-run] [--replace] [--yes] [FILE...]
 fumiiro search --project NAME "query"
 fumiiro projects
 fumiiro history|train|documents-list --project NAME
-fumiiro configure --project NAME [--purpose NAME] "style instructions"
+fumiiro configure --project NAME [--purpose NAME] [--append] "style instructions"
 fumiiro prefer --project NAME CHOSEN_FILE REJECTED_FILE [REASON]
 fumiiro rank --project NAME FILE FILE...
 fumiiro revisions --project NAME --branch main --folder DIR [--published-only] install|collect|list|approve|skip|send|uninstall [ID...]`;
@@ -44,6 +44,7 @@ async function main() {
       purpose: { type: "string" },
       effort: { type: "string" },
       markdown: { type: "boolean" },
+      append: { type: "boolean" },
       replace: { type: "boolean" },
       "dry-run": { type: "boolean" },
       yes: { type: "boolean" },
@@ -61,6 +62,7 @@ async function main() {
   const { replace, "dry-run": dry, purpose, skills, effort } = values;
   if (values.markdown && !["context", "profile"].includes(task))
     throw Error(usage);
+  if (values.append && task !== "configure") throw Error(usage);
   if (skills !== undefined && task !== "feedback") throw Error(usage);
   if (
     effort !== undefined &&
@@ -234,9 +236,23 @@ async function main() {
     if (task !== "projects" && !project) throw new Error(usage);
     const payload: Record<string, unknown> = { project, purpose };
     const read = (file: string) => readFile(file, "utf8");
-    if (task === "configure" && args.length === 1)
+    if (task === "configure" && args.length === 1) {
       payload.instructions = args[0];
-    else if (task === "prefer" && [2, 3].includes(args.length)) {
+      if (values.append) {
+        const added = args[0].trim();
+        if (!added) throw Error(usage);
+        const current = await post("profile", { project, purpose });
+        // Older Workers ignore the precondition and would overwrite silently.
+        if (!current.purposes)
+          throw Error("--append requires Worker 0.4.0 or later");
+        const saved =
+          (purpose ? current.purposeInstructions : current.instructions) ?? "";
+        payload.expected = saved;
+        payload.instructions = [saved.trimEnd(), added]
+          .filter(Boolean)
+          .join("\n");
+      }
+    } else if (task === "prefer" && [2, 3].includes(args.length)) {
       payload.chosen = await read(args[0]);
       payload.rejected = await read(args[1]);
       payload.reason = args[2];

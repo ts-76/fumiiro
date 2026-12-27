@@ -22,7 +22,7 @@ test("first sync guide has no creation form", async ({ page }) => {
   await expect(page.locator("input,textarea")).toHaveCount(0);
   expect(calls).toEqual(["session", "projects"]);
 });
-test("read-only project metrics, source and history", async ({ page }) => {
+test("project metrics, source and history", async ({ page }) => {
   const doc = {
     id: "a".repeat(48),
     source: "example.md",
@@ -127,6 +127,72 @@ test("local D1 records, optional Vectorize and narrow screens", async ({
   await page.getByText("CLIで追加", { exact: true }).click();
   await expect(page.getByText("CLIでプロジェクトを追加")).toBeVisible();
   await fits();
+});
+test("edit policies, counter a tendency and keep newer text", async ({
+  page,
+}) => {
+  const project = "policy-" + crypto.randomUUID();
+  const post = (action: string, data: object = {}) =>
+    page.request.post("/v1/" + action, {
+      headers: { Origin: "http://127.0.0.1:8977" },
+      data: { project, ...data },
+    });
+  await post("prefer", { chosen: "試します。", rejected: "試す。" });
+  await post("train");
+  await setup(page, [project]);
+  const open = () =>
+    page.getByRole("button", { name: "文体方針", exact: true }).click();
+  await open();
+  const general = page.getByLabel("プロジェクト全体の文体方針");
+  const save = page.getByRole("button", {
+    name: "プロジェクト全体の方針を保存",
+  });
+  await expect(save).toBeDisabled();
+  await general.fill("結論から書く。");
+  await page
+    .getByRole("button", { name: "「敬体の割合を増やさない。」を方針に加える" })
+    .click();
+  await expect(general).toHaveValue("結論から書く。\n敬体の割合を増やさない。");
+  await save.click();
+  await expect(page.getByText("保存しました")).toBeVisible();
+  await page.getByLabel("用途名").fill("お知らせ");
+  await page.getByRole("button", { name: "用途を追加" }).click();
+  await expect(page.getByText(/半角英数字/)).toBeVisible();
+  await page.getByLabel("用途名").fill("notice");
+  await page.getByRole("button", { name: "用途を追加" }).click();
+  await page.getByLabel("noticeの文体方針").fill("型に合わせる。");
+  await page.getByRole("button", { name: "noticeの方針を保存" }).click();
+  await expect(page.getByText("保存しました")).toHaveCount(2);
+  const stored = await (await post("profile")).json();
+  expect(stored.instructions).toBe("結論から書く。\n敬体の割合を増やさない。");
+  expect(stored.purposes).toEqual([
+    { purpose: "notice", instructions: "型に合わせる。" },
+  ]);
+
+  // A change made elsewhere is reported instead of overwritten.
+  await post("configure", { instructions: "CLIで変更" });
+  await general.fill("画面で変更");
+  await save.click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "更新されました" }),
+  ).toBeVisible();
+  await expect(general).toHaveValue("画面で変更");
+  expect((await (await post("profile")).json()).instructions).toBe("CLIで変更");
+
+  // Leaving with unsaved text asks first.
+  page.once("dialog", (d) => d.dismiss());
+  await page.getByRole("button", { name: "概要", exact: true }).click();
+  await expect(general).toHaveValue("画面で変更");
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "概要", exact: true }).click();
+  await open();
+  await expect(general).toHaveValue("CLIで変更");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });
 test("retrieve writing skill over HTTP from the local Worker", async ({
   request,

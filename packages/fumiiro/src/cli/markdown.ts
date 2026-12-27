@@ -3,6 +3,7 @@ export type WritingProfile = {
   instructions: string;
   purpose?: string;
   purposeInstructions?: string;
+  purposes?: { purpose: string; instructions: string }[];
   model?: null | {
     id: number;
     tendencies: { label: string; weight: number }[];
@@ -30,6 +31,9 @@ export function markdown(data: WritingProfile) {
       "## 用途 · " + data.purpose,
       quote(data.purposeInstructions || "未設定"),
     );
+  else
+    for (const p of data.purposes ?? [])
+      lines.push("", "## 用途 · " + p.purpose, quote(p.instructions));
   if (data.model)
     lines.push(
       "",

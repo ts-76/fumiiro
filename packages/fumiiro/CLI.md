@@ -44,6 +44,18 @@ fumiiro polish draft.md
 
 Inference, embeddings, storage and queries can incur Cloudflare charges. Classification sends pairs and reasons to Workers AI in your configured account. D1 stores decisions and Vectorize stores embeddings of the before text for style examples. Exclusion immediately removes examples from retrieval via D1 filtering. Previously indexed vectors may remain stored. No model fine-tuning or automatic approval is performed.
 
+## Writing policies (0.4.0)
+
+Update the CLI and the Worker to 0.4.0 to add to a policy or edit policies in Studio. No D1 migration is required.
+
+```sh
+fumiiro profile --project writing --markdown
+fumiiro configure --project writing --append "Keep first-person wording"
+fumiiro configure --project writing --purpose notice "Follow the structure of past announcements"
+```
+
+Policies take precedence over learned tendencies, reference passages and edits. `--append` adds to the end of the current policy and saves nothing if it changes in the meantime. Without it, `configure` replaces the whole text and the previous policy is not kept. Pass an empty string to clear a policy.
+
 ## Reasoning effort (0.3.1)
 
 Update the CLI and the Worker to 0.3.1 to use `--effort`. No D1 migration is required.

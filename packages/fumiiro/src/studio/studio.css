@@ -292,6 +292,36 @@ meter::-moz-meter-bar {
   min-width: 0;
   white-space: pre-wrap;
 }
+.policy {
+  display: grid;
+  gap: 10px;
+}
+.policy footer {
+  margin-top: 0;
+}
+.policy footer span {
+  flex: 1;
+}
+.workspace .policy [role="alert"] {
+  color: #b42318;
+}
+.workspace .tendencies {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.workspace .tendencies li {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  padding: 8px 0;
+}
+.add-purpose {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
 @media (max-width: 1000px) {
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));

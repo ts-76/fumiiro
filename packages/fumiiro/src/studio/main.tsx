@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
 import "@astryxdesign/theme-neutral/theme.css";
@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   Library,
   History,
+  PenLine,
   Terminal,
   LogOut,
   RefreshCw,
@@ -23,15 +24,17 @@ import { request } from "./api";
 import { Workspace, Guide } from "./workspace";
 import "./studio.css";
 
-const pages = ["概要", "参考文書", "採用履歴", "CLIで追加"];
-const icons = [LayoutDashboard, Library, History, Terminal];
+const pages = ["概要", "参考文書", "採用履歴", "文体方針", "CLIで追加"];
+const icons = [LayoutDashboard, Library, History, PenLine, Terminal];
+const guidePage = pages.length - 1;
 function Studio() {
   const [session, setSession] = useState<{
     email: string;
     projects: string[];
   }>();
   const [project, select] = useState("");
-  const [page, open] = useState(0);
+  const [page, show] = useState(0);
+  const unsaved = useRef(false);
   const [menu, toggle] = useState(false);
   const [error, fail] = useState("");
   useEffect(() => {
@@ -56,7 +59,19 @@ function Studio() {
       </div>
     );
   const { email, projects } = session;
-  const guide = !project || page === 3;
+  const guide = !project || page === guidePage;
+  const leave = () => {
+    if (
+      unsaved.current &&
+      !confirm("保存していない変更があります。破棄して移動しますか？")
+    )
+      return false;
+    unsaved.current = false;
+    return true;
+  };
+  const open = (n: number) => {
+    if (leave()) show(n);
+  };
   return (
     <AppShell
       variant="section"
@@ -76,6 +91,7 @@ function Studio() {
                     value={project}
                     onChange={(e) => {
                       const name = e.target.value;
+                      if (!leave()) return;
                       sessionStorage.setItem("project:" + email, name);
                       select(name);
                       open(0);
@@ -113,13 +129,13 @@ function Studio() {
           {pages.map((label, i) => {
             const Icon = icons[i];
             return (
-              (project || i === 3) && (
+              (project || i === guidePage) && (
                 <SideNavItem
                   key={label}
                   label={label}
                   size="sm"
                   icon={<Icon size={16} />}
-                  isSelected={guide ? i === 3 : page === i}
+                  isSelected={guide ? i === guidePage : page === i}
                   onClick={() => {
                     open(i);
                     toggle(false);
@@ -161,6 +177,7 @@ function Studio() {
             project={project}
             page={page}
             open={open}
+            unsaved={unsaved}
           />
         )}
       </div>

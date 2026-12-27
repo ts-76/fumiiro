@@ -56,8 +56,12 @@ const responses = {
     examples: v.optional(v.number()),
     uncertain: v.optional(v.number()),
     instructions: v.string(),
+    purposes: v.array(
+      v.object({ purpose: v.string(), instructions: v.string() }),
+    ),
     model: v.nullable(item),
   }),
+  configure: v.object({ instructions: v.string() }),
   history: v.object({
     models: v.array(item),
     revisions: v.array(

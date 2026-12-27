@@ -34,6 +34,11 @@ test("CLI sends effort, explains failures and never follows redirects", async (t
     "/v1/review",
     { project: "demo", effort: "medium", text: "文章だ。" },
   ]);
+  // Workers before 0.4.0 cannot refuse to overwrite a newer policy.
+  const append = ["configure", "--project", "demo", "--append", "一文。"];
+  reply = { status: 200, body: JSON.stringify({ instructions: "方針。" }) };
+  await assert.rejects(run(...append), /Worker 0\.4\.0/);
+  assert.equal(seen.at(-1)[0], "/v1/profile");
   reply = { status: 504, body: JSON.stringify({ error: "時間切れです。" }) };
   await assert.rejects(run(...args), /HTTP 504 時間切れです。/);
   reply = { status: 502 };

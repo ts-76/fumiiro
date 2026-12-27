@@ -73,6 +73,7 @@ export const schemas = {
     purpose,
     project,
     instructions: v.pipe(v.string(), v.maxLength(2000)),
+    expected: v.optional(v.pipe(v.string(), v.maxLength(2000))),
   }),
   prefer: v.pipe(
     v.object({

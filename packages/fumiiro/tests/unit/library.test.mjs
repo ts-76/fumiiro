@@ -246,6 +246,12 @@ test("CLI sync, search and rewrite with synthetic files over loopback", async (t
   assert.equal(JSON.parse(await run("status")).pending, 0);
   assert.match(await run("context", "--markdown", "試作"), /memo.md/);
   assert.match(await run("profile", "--markdown"), /文体方針/);
+  await run("configure", "結論から書く。");
+  await run("configure", "--append", "一人称を減らさない。");
+  await run("configure", "--purpose", "notice", "--append", "型に合わせる。");
+  const profile = await run("profile", "--markdown");
+  assert.match(profile, /> 結論から書く。\n> 一人称を減らさない。/);
+  assert.match(profile, /## 用途 · notice\n> 型に合わせる。/);
   assert.equal(
     JSON.parse(
       await run(
@@ -478,6 +484,38 @@ test("classification failure is retryable, corrections excluded on retraining", 
   );
   assert.equal((await (await post("profile")).json()).model, null);
   assert.equal((await (await post("train")).json()).model.pairs, 1);
+});
+
+test("policies outrank tendencies and editors never overwrite newer text", async () => {
+  const { call, prompts } = fixture();
+  const send = (action, args = {}) => call(action, { project: "one", ...args });
+  const configure = async (args) => (await send("configure", args)).status;
+  await send("prefer", { chosen: "試します。", rejected: "試す。" });
+  await send("train");
+  assert.equal(await configure({ instructions: "一", expected: "" }), 200);
+  assert.equal(await configure({ instructions: "二", expected: "" }), 409);
+  assert.equal(await configure({ instructions: "二", expected: "一" }), 200);
+  // The CLI replaces the text without a precondition.
+  assert.equal(await configure({ instructions: "常体のままにする" }), 200);
+  for (const [purpose, instructions, expected, status] of [
+    ["notice", "型に合わせる", "", 200],
+    ["notice", "別の内容", "", 409],
+    ["blog", "問いかけを残す", "", 200],
+    ["blog", "", "問いかけを残す", 200],
+  ])
+    assert.equal(await configure({ purpose, instructions, expected }), status);
+  const profile = await (await send("profile")).json();
+  assert.equal(profile.instructions, "常体のままにする");
+  assert.deepEqual(profile.purposes, [
+    { purpose: "notice", instructions: "型に合わせる" },
+  ]);
+  const other = await (await call("profile", { project: "two" })).json();
+  assert.deepEqual(other.purposes, []);
+  await send("review", { text: "試す。", purpose: "notice" });
+  assert.match(
+    prompts.at(-1)[0].content,
+    /こちらを優先）：常体のままにする\n型に合わせる 内容を維持できる場合のみ参考にする傾向：敬体/,
+  );
 });
 
 test("explicit outcomes are scoped, retries do not inflate rates and synthetic choices never count as human validation", async () => {

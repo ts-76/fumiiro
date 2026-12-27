@@ -42,7 +42,7 @@ fumiiro rewrite --project team draft.txt > revised.txt
 
 ## Studio and preferences
 
-With the full configuration and all D1 migrations through 0005 applied, open the Worker root and sign in with Cloudflare Access. Studio is a read-only dashboard for models, active documents, Vectorize counts and preference history. Follow the CLI guide to sync a new project, then refresh Studio. Use the CLI to set instructions, sync examples and compare drafts. Access to the write APIs is unchanged. Record only explicit human choices. Both texts and the reason are stored in D1.
+With the full configuration and all D1 migrations through 0005 applied, open the Worker root and sign in with Cloudflare Access. Studio shows models, active documents, Vectorize counts and preference history, and lets you edit writing policies. Follow the CLI guide to sync a new project, then refresh Studio. Use the CLI to sync examples and compare drafts. Access to the write APIs is unchanged. Record only explicit human choices. Both texts and the reason are stored in D1.
 
 ```sh
 fumiiro configure --project team "Concise, polite announcements"
@@ -53,6 +53,22 @@ fumiiro history --project team
 ```
 
 A pairwise logistic model learns eight Japanese writing features from up to 1,000 recent pairs. At ten informative pairs it reports agreement on the newest fifth before fitting the final weights on all informative pairs. Ranking scores are relative. Review and rewrite receive the strongest tendencies as hints. This does not change the underlying language model.
+
+### Writing policies
+
+Use the 文体方針 page to edit the policy for the whole project and for each purpose, such as announcements or blog posts. Each holds up to 2,000 characters and is the same setting as `configure` in the CLI. If the policy was changed elsewhere, Studio reports it instead of overwriting it.
+
+Policies take precedence over learned tendencies, reference passages and edits. When a learned tendency does not suit you, select 打ち消す to add a sentence that counters it, or write your own.
+
+```sh
+fumiiro profile --project writing --markdown
+fumiiro configure --project writing --append "Keep first-person wording"
+fumiiro configure --project writing --purpose notice "Follow the structure of past announcements"
+```
+
+`--append` adds to the end of the current policy and requires version 0.4.0 or later of both the CLI and the Worker. It saves nothing if the policy changes in the meantime. Without it, `configure` replaces the whole text and the previous policy is not kept. Pass an empty string to clear a policy.
+
+A policy is an instruction to the model, so it may not always be followed. `rewrite` and `polish` keep headings and their order, so policies about structure apply when writing something new.
 
 ## Agent Skills
 

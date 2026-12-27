@@ -68,7 +68,7 @@ export const quality = {
   concise: "Is the draft free of unnecessary repetition and boilerplate?",
   natural: "Is the Japanese idiomatic and natural for its audience?",
   voice:
-    "Does the draft match the author's style evidence (instructions, examples, edits and tendencies)?",
+    "Does the draft match the author's style evidence (instructions, examples, edits and tendencies)? When they conflict, instructions take precedence.",
 };
 export const fidelity = {
   preserved:
