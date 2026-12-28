@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdir, readFile, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
@@ -217,6 +217,25 @@ test("CLI sync, search and rewrite with synthetic files over loopback", async (t
   );
   assert.equal(JSON.parse(await run("search", "試作")).examples.length, 2);
   assert.equal(await run("rewrite", "sample.txt"), "校正後");
+  // Files sharing a name in two folders stay separate through the Worker.
+  for (const folder of ["a", "b"]) {
+    await mkdir(join(dir, folder));
+    await writeFile(join(dir, folder, "index.md"), folder + "の試作です。");
+  }
+  await run("init", "--folder", "a", "--folder", "b", "--published-only");
+  const settings = JSON.parse(
+    await readFile(join(dir, "fumiiro.jsonc"), "utf8"),
+  );
+  delete settings.sources[0].frontmatter;
+  await writeFile(join(dir, "fumiiro.jsonc"), JSON.stringify(settings));
+  await run("sync", "--replace", "--yes");
+  assert.deepEqual(
+    JSON.parse(await run("documents-list"))
+      .documents.map((d) => d.source)
+      .sort(),
+    ["a/index.md", "b/index.md"],
+  );
+  await rm(join(dir, "fumiiro.jsonc"));
   await run("sync", "--replace", "memo.md");
   assert.deepEqual(
     JSON.parse(await run("search", "試作")).examples.map((e) => e.source),

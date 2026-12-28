@@ -22,7 +22,7 @@ import {
 } from "node:fs";
 import { glob, lstat, readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, basename, resolve, isAbsolute } from "node:path";
+import { join, basename, relative, resolve, isAbsolute } from "node:path";
 import { execFileSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { documentId } from "../shared/document-id.ts";
@@ -110,15 +110,22 @@ function pattern(p: string) {
 }
 export async function init(values: {
   project?: string;
-  folder?: string;
+  folder?: string[];
   "published-only"?: boolean;
 }) {
   if (existsSync(file)) throw Error(file + " already exists");
   const project = values.project || (await ask("Project name:"));
   if (!validName(project)) throw Error("Invalid project name");
-  const folder = pattern(
-    values.folder || (await ask("Source directory (e.g. articles):")),
-  );
+  const folders = [
+    ...new Set(
+      (
+        values.folder ??
+        (
+          await ask("Source directories, comma separated (e.g. articles):")
+        ).split(",")
+      ).map((f) => pattern(f.trim().replace(/\/+$/, ""))),
+    ),
+  ];
   const published =
     values["published-only"] ??
     (process.stdin.isTTY
@@ -127,13 +134,13 @@ export async function init(values: {
         ).toLowerCase() !== "n"
       : true);
   const source = {
-    include: [folder + "/**/*.md"],
-    exclude: [folder + "/drafts/**"],
+    include: folders.map((f) => f + "/**/*.md"),
+    exclude: folders.map((f) => f + "/drafts/**"),
     ...(published ? { frontmatter: { published: true } } : {}),
   };
   writeFileSync(
     file,
-    JSON.stringify({ project, sources: [source] }, null, 2) + "\n",
+    JSON.stringify({ project, paths: true, sources: [source] }, null, 2) + "\n",
     {
       flag: "wx",
     },
@@ -142,16 +149,23 @@ export async function init(values: {
     "Created fumiiro.jsonc locally. Preview with fumiiro sync --dry-run",
   );
 }
-export function config(): { project?: string; sources?: Source[] } {
+export function config(): {
+  project?: string;
+  paths?: boolean;
+  sources?: Source[];
+} {
   if (!existsSync(file)) return {};
   const errors: import("jsonc-parser").ParseError[] = [],
     c = jsonc(readFileSync(file, "utf8"), errors, { allowTrailingComma: true });
   if (
     errors.length ||
     !validName(c?.project) ||
-    Object.keys(c).some((k) => !["project", "sources"].includes(k))
+    !["undefined", "boolean"].includes(typeof c.paths) ||
+    Object.keys(c).some((k) => !["project", "paths", "sources"].includes(k))
   )
-    throw Error("Invalid fumiiro.jsonc. Only project and sources are allowed.");
+    throw Error(
+      "Invalid fumiiro.jsonc. Only project, paths and sources are allowed.",
+    );
   return c;
 }
 function matches(body: string, filter?: Record<string, unknown>) {
@@ -174,6 +188,7 @@ function matches(body: string, filter?: Record<string, unknown>) {
 }
 export async function sync({
   project,
+  paths,
   sources,
   files,
   dry,
@@ -182,6 +197,7 @@ export async function sync({
   post,
 }: {
   project: string;
+  paths?: boolean;
   sources?: Source[];
   files: string[];
   dry?: boolean;
@@ -193,12 +209,18 @@ export async function sync({
       string,
       import("../shared/document-id.ts").DocumentInput
     >(),
+    added = new Map<string, string>(),
     root = await realpath(".");
   async function add(path: string, sourceConfig?: Source) {
-    const source = basename(path);
+    const name = basename(path),
+      inside = relative(".", path).replaceAll("\\", "/"),
+      source =
+        paths && !isAbsolute(inside) && !inside.startsWith("../")
+          ? inside
+          : name;
     if (
       sourceConfig &&
-      (!/\.(md|markdown|txt)$/i.test(source) ||
+      (!/\.(md|markdown|txt)$/i.test(name) ||
         path
           .split(/[\\/]/)
           .some((s) => s.startsWith(".") || s === "node_modules"))
@@ -218,9 +240,19 @@ export async function sync({
     if (!matches(body, sourceConfig?.frontmatter)) return;
     if (!body.trim() || body.includes("\0") || body.length > 150000)
       throw Error("Invalid text: " + source);
-    if (docs.has(source)) throw Error("Duplicate filename: " + source);
-    const title = body.match(/^#\s+(.+)$/m)?.[1].slice(0, 500) || source;
+    // Overlapping patterns may select the same file twice.
+    if (added.get(source) === resolve(path)) return;
+    if (docs.has(source))
+      throw Error(
+        "Duplicate filename: " +
+          source +
+          (paths
+            ? ""
+            : '. Set "paths": true in fumiiro.jsonc to tell folders apart'),
+      );
+    const title = body.match(/^#\s+(.+)$/m)?.[1].slice(0, 500) || name;
     docs.set(source, { project, source, title, body });
+    added.set(source, resolve(path));
     if (docs.size > 1000) throw Error("At most 1000 documents");
   }
   if (files.length) {
@@ -255,7 +287,21 @@ export async function sync({
   const changed = [];
   for (const doc of docs.values())
     if (ids.get(doc.source) !== (await documentId(doc))) changed.push(doc);
-  const removed = replace ? current.filter((d) => !docs.has(d.source)) : [];
+  // Rename documents stored by filename alone, but only when the content proves
+  // they are the same: another repository may own a file with the same name.
+  const renamed = new Set<string>();
+  for (const doc of docs.values()) {
+    const source = basename(doc.source);
+    if (
+      !docs.has(source) &&
+      ids.has(source) &&
+      ids.get(source) === (await documentId({ ...doc, source }))
+    )
+      renamed.add(source);
+  }
+  const removed = current.filter(
+    (d) => !docs.has(d.source) && (replace || renamed.has(d.source)),
+  );
   if (
     ids.size -
       removed.length +

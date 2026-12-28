@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   mkdtempSync,
+  readFileSync,
   writeFileSync,
   mkdirSync,
   symlinkSync,
@@ -50,7 +51,7 @@ test("init and dry-run are offline; hidden, excluded, scheduled and unpublished 
       { cwd, env: { HOME: cwd }, stdio: "pipe", encoding: "utf8" },
     );
   call("init", "--project", "demo", "--folder", "docs", "--published-only");
-  assert.deepEqual(JSON.parse(call("sync", "--dry-run")).files, ["ok.md"]);
+  assert.deepEqual(JSON.parse(call("sync", "--dry-run")).files, ["docs/ok.md"]);
   symlinkSync(join(cwd, "docs/ok.md"), join(cwd, "docs/link.md"));
   assert.throws(() => call("sync", "--dry-run"), /symlink/);
   write(
@@ -58,6 +59,122 @@ test("init and dry-run are offline; hidden, excluded, scheduled and unpublished 
     '{"project":"demo","endpoint":"https://untrusted.example"}',
   );
   assert.throws(() => call("review", "docs/ok.md"), /Invalid fumiiro.jsonc/);
+});
+test("sync tells folders apart by path and renames only identical documents", async (t) => {
+  const cwd = temp(t);
+  const write = (path, value) => {
+    mkdirSync(join(cwd, path, ".."), { recursive: true });
+    writeFileSync(join(cwd, path), value);
+  };
+  const cli = (...args) =>
+    execFileSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("../../src/cli/index.ts", import.meta.url)),
+        ...args,
+      ],
+      { cwd, env: { HOME: cwd }, stdio: "pipe", encoding: "utf8" },
+    );
+  const files = (...args) =>
+    JSON.parse(cli("sync", "--dry-run", ...args)).files.sort();
+  for (const path of [
+    "articles/index.md",
+    "articles/drafts/x.md",
+    "notes/index.md",
+    "notes/changed.md",
+  ])
+    write(path, "---\npublished: true\n---\n" + path);
+  cli(
+    "init",
+    "--project",
+    "demo",
+    "--published-only",
+    "--folder",
+    "articles",
+    "--folder",
+    "notes/",
+    "--folder",
+    "notes",
+  );
+  const config = JSON.parse(readFileSync(join(cwd, "fumiiro.jsonc"), "utf8"));
+  assert.deepEqual(config.sources[0].include, [
+    "articles/**/*.md",
+    "notes/**/*.md",
+  ]);
+  const all = ["articles/index.md", "notes/changed.md", "notes/index.md"];
+  assert.deepEqual(files(), all);
+  assert.deepEqual(files("--project", "demo", "notes/index.md"), [all[2]]);
+  assert.deepEqual(files("--project", "other", "notes/index.md"), ["index.md"]);
+  // The same file selected by two sources is not a duplicate.
+  config.sources.push({ include: ["notes/*.md"] });
+  write("fumiiro.jsonc", JSON.stringify(config));
+  assert.deepEqual(files(), all);
+  // Existing settings keep identifying documents by filename.
+  delete config.paths;
+  write("fumiiro.jsonc", JSON.stringify(config));
+  assert.throws(() => files(), /Duplicate filename: index\.md.*"paths": true/);
+  assert.throws(
+    () => cli("revisions", "--folder", "a", "--folder", "b", "list"),
+    /fumiiro revisions/,
+  );
+
+  const previous = [process.cwd(), process.env.FUMIIRO_ENDPOINT];
+  process.chdir(cwd);
+  process.env.FUMIIRO_ENDPOINT = "http://127.0.0.1:8977";
+  t.after(() => {
+    process.chdir(previous[0]);
+    if (previous[1]) process.env.FUMIIRO_ENDPOINT = previous[1];
+    else delete process.env.FUMIIRO_ENDPOINT;
+  });
+  const project = "demo";
+  const stored = (source, path) =>
+    documentId({
+      project,
+      source,
+      title: source,
+      body: readFileSync(path, "utf8"),
+    });
+  let docs = [
+    { source: "index.md", id: await stored("index.md", all[0]) },
+    { source: "changed.md", id: "other-content" },
+  ];
+  let uploads = 0;
+  const post = async (action, data) => {
+    if (action === "documents-list") return { documents: docs };
+    if (action === "documents") {
+      uploads++;
+      const id = await documentId(data);
+      names.set(id, data.source);
+      return { id };
+    }
+    assert.deepEqual(
+      data.expected,
+      docs.map((d) => d.id),
+    );
+    docs = data.ids.map((id) => ({ id, source: names.get(id) }));
+  };
+  const names = new Map(docs.map((d) => [d.id, d.source]));
+  const run = (replace) =>
+    sync({
+      project,
+      paths: true,
+      sources: [config.sources[0]],
+      files: [],
+      yes: true,
+      replace,
+      post,
+    });
+  const active = () => docs.map((d) => d.source).sort();
+  await run();
+  assert.deepEqual(active(), [
+    "articles/index.md",
+    "changed.md",
+    ...all.slice(1),
+  ]);
+  await run();
+  assert.equal(uploads, 3);
+  await run(true);
+  assert.deepEqual(active(), all);
 });
 test("origin cannot contain credentials, paths, or remote HTTP", () => {
   for (const url of [

@@ -61,7 +61,9 @@ try {
     "---\npublished: true\n---\nExample",
   );
   writeFileSync(join(tmp, "docs/draft.md"), "Private");
-  assert.deepEqual(JSON.parse(call("sync", "--dry-run")).files, ["example.md"]);
+  assert.deepEqual(JSON.parse(call("sync", "--dry-run")).files, [
+    "docs/example.md",
+  ]);
   assert.throws(() => call("review", "docs/draft.md"), /FUMIIRO_ENDPOINT/);
   const bundle = readFileSync(
     join(tmp, "node_modules/fumiiro/cli.mjs"),

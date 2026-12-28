@@ -18,7 +18,7 @@ Set up Cloudflare Zero Trust with a login method, workers.dev and R2 first. Depl
 
 The CLI has no analytics or hosted relay. Drafts, references and approved revisions go directly to your configured Worker. Your Cloudflare account processes and stores data. Verify the destination and project before sending. The CLI only downloads the Worker release from GitHub during deployment or upgrade. Use --bundle FILE with the matching release archive to avoid this request. npm, GitHub and Cloudflare may receive network metadata when contacted.
 
-Edit fumiiro.jsonc to choose source patterns and optional frontmatter filters. The published filter uses local metadata, not publication status on a website. Explicit file arguments skip these filters. Sync merges by filename. Use --replace only to replace the entire active set. Removed references remain stored. Git hooks collect locally only. Use `fumiiro --help` for commands.
+Edit fumiiro.jsonc to choose source patterns and optional frontmatter filters. The published filter uses local metadata, not publication status on a website. Explicit file arguments skip these filters. Repeat `--folder` to import several folders. With `"paths": true`, which init sets, documents are identified by their path in the project. Without it, they are identified by filename alone and duplicates are refused. Use --replace only to replace the entire active set. Removed references remain stored. Git hooks collect locally only. Use `fumiiro --help` for commands.
 
 ## Clef and revision examples (0.2.0)
 
@@ -43,6 +43,14 @@ fumiiro polish draft.md
 - `polish` requests three drafts, checks protected text, then evaluates eligible alternatives with Clef 2 and your preference model. JSON contains the chosen text and candidate diagnostics. Selection 0 keeps the original. No file or preference is updated.
 
 Inference, embeddings, storage and queries can incur Cloudflare charges. Classification sends pairs and reasons to Workers AI in your configured account. D1 stores decisions and Vectorize stores embeddings of the before text for style examples. Exclusion immediately removes examples from retrieval via D1 filtering. Previously indexed vectors may remain stored. No model fine-tuning or automatic approval is performed.
+
+## Several folders (0.5.0)
+
+```sh
+fumiiro init --project writing --folder articles --folder notes
+```
+
+To tell files with the same name apart in an existing project, add `"paths": true` to fumiiro.jsonc. The next sync registers documents again under their paths. Earlier entries leave the active set only when their content is identical, so run `fumiiro sync --replace` if you also changed documents. Older CLI versions refuse a file that contains `paths`. No D1 migration is required.
 
 ## Writing policies (0.4.0)
 

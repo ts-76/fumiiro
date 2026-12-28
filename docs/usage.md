@@ -40,6 +40,17 @@ fumiiro review --project team draft.txt
 fumiiro rewrite --project team draft.txt > revised.txt
 ```
 
+To save the sources in fumiiro.jsonc, run `init` in your project. Repeat `--folder` to import several folders.
+
+```sh
+fumiiro init --project my-writing --folder articles --folder notes
+fumiiro sync --dry-run
+fumiiro sync
+```
+
+- Since 0.5.0, `init` sets `"paths": true`, which identifies documents by their path, such as `articles/index.md`. When it is missing or `false`, documents are identified by filename alone, and sync stops if two folders contain the same filename. When several repositories share a project, a document with the same path is replaced by the one synced last.
+- After you add `"paths": true` to an existing file, the next sync registers documents again under their paths. Earlier entries stored by filename alone leave the active collection only when their content is identical. Entries for changed documents remain, so use `--replace` to replace the whole collection.
+
 ## Studio and preferences
 
 With the full configuration and all D1 migrations through 0005 applied, open the Worker root and sign in with Cloudflare Access. Studio shows models, active documents, Vectorize counts and preference history, and lets you edit writing policies. Follow the CLI guide to sync a new project, then refresh Studio. Use the CLI to sync examples and compare drafts. Access to the write APIs is unchanged. Record only explicit human choices. Both texts and the reason are stored in D1.

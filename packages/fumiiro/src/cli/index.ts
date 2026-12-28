@@ -12,7 +12,7 @@ import { parseArgs } from "node:util";
 
 const usage = `fumiiro login [HTTPS_ORIGIN] | studio | status
 fumiiro skills [info NAME]
-fumiiro init [--project NAME --folder DIR --published-only]
+fumiiro init [--project NAME --folder DIR [--folder DIR...] --published-only]
 fumiiro deploy|upgrade [--account ID --name NAME --email OWNER --dry-run --yes --bundle FILE]
 fumiiro context [--project NAME] [--purpose NAME] [--markdown] "topic"
 fumiiro profile [--project NAME] [--purpose NAME] [--markdown]
@@ -53,7 +53,7 @@ async function main() {
       email: { type: "string" },
       bundle: { type: "string" },
       help: { type: "boolean" },
-      folder: { type: "string" },
+      folder: { type: "string", multiple: true },
       branch: { type: "string" },
       "published-only": { type: "boolean" },
     },
@@ -109,9 +109,7 @@ async function main() {
   if (["deploy", "upgrade"].includes(task) && !args.length)
     return (await import("./deploy.ts")).deploy(task, values);
   const settings =
-    task === "projects" || (values.project && (task !== "sync" || args.length))
-      ? {}
-      : config();
+    task === "projects" || (values.project && task !== "sync") ? {} : config();
   const project = values.project ?? settings.project;
   if (task === "status" && project && !args.length) {
     const { model, total, pending, analyzed, examples, uncertain } = await post(
@@ -144,12 +142,13 @@ async function main() {
   if (project !== undefined && !/^[a-zA-Z0-9_-]{1,64}$/.test(project))
     throw new Error("Invalid project name");
   if (task === "revisions") {
-    if (replace || dry) throw new Error(usage);
+    if (replace || dry || (values.folder?.length ?? 0) > 1)
+      throw new Error(usage);
     const { revisions } = await import("./revisions.ts");
     return revisions(
       {
         project,
-        folder: values.folder,
+        folder: values.folder?.[0],
         branch: values.branch,
         publishedOnly: values["published-only"],
       },
@@ -270,6 +269,11 @@ async function main() {
       throw Error(usage);
     return sync({
       project,
+      // Settings of one project must not name documents of another.
+      paths:
+        args.length && project !== settings.project
+          ? undefined
+          : settings.paths,
       sources: settings.sources,
       files: args,
       dry,

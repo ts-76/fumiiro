@@ -35,7 +35,7 @@ fumiiro rewrite --effort low draft.md > revised.md
 対象リポジトリのルートで実行します。初期設定はローカルだけで完結し、Studio 側には最初の同期後にプロジェクトが表示されます。
 
 ```sh
-fumiiro init --project my-writing --folder articles --published-only
+fumiiro init --project my-writing --folder articles --published-only  # 複数なら --folder を繰り返す
 fumiiro sync --dry-run
 fumiiro sync
 fumiiro status
@@ -46,7 +46,9 @@ fumiiro train
 
 - `fumiiro.jsonc` にプロジェクト名と `sources` を保存します。`include` と `exclude` は相対パターンです。対象拡張子は .md、.markdown、.txt です。`frontmatter` は項目ごとの完全一致です。全件対象にする場合はフィルターを削除してください。
 - `--published-only` は YAML の `published: true` を確認し、`published_at` がある原稿を除外します。実際の公開状態は照会しません。ファイルを直接指定すると設定のフィルターは適用されません。
-- 通常の同期では同名ファイルの追加・更新だけを行います。送信前に宛先と差分を確認してください。`--yes` で確認を省略できます。ファイルを直接指定した `--replace` は従来どおり即時に実行します。ローカルで非公開に変更した場合も以前の登録は残るので、対象を確認してから `fumiiro sync --replace --dry-run` と `fumiiro sync --replace` で検索対象を入れ替えてください。保存済みの旧版は残ります。
+- 0.5.0 以降の `init` で作る設定には `"paths": true` が入り、文書を `articles/index.md` のようなパスで区別します。設定がない場合や `false` の場合はファイル名だけで区別し、別フォルダに同名のファイルがあると中止します。複数のリポジトリから同じプロジェクトに入れる場合、パスまで同じ文書は後から同期した方に置き換わります。
+- 以前の設定に `"paths": true` を加えると、次の同期で文書をパスの名前で登録し直します。ファイル名だけで登録した以前の文書は、内容が同じ場合だけ検索対象から外します。内容が変わった文書の以前の登録は残るので、下の `--replace` で入れ替えてください。
+- 通常の同期では同じ名前の文書の追加・更新だけを行います。送信前に宛先と差分を確認してください。`--yes` で確認を省略できます。ファイルを直接指定した `--replace` は従来どおり即時に実行します。ローカルで非公開に変更した場合も以前の登録は残るので、対象を確認してから `fumiiro sync --replace --dry-run` と `fumiiro sync --replace` で検索対象を入れ替えてください。保存済みの旧版は残ります。
 - Git フックは明示的に導入した場合だけ動きます。修正候補はローカルに保存し、承認後に `revisions send` を実行したものだけ送信します。
 
 ## プロジェクトごとに参考文を使う
