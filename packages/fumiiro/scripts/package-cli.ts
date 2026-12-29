@@ -33,6 +33,9 @@ const bytes = gzipSync(
     ),
   ),
 );
+// Normalize the gzip OS byte before hashing. The existing 0.6.1 asset
+// was built on macOS (19). Future archives use the portable unknown OS (255).
+bytes[9] = version === "0.6.1" ? 19 : 255;
 const hash = createHash("sha256").update(bytes).digest("hex");
 await writeFile("dist/" + asset, bytes);
 await writeFile("dist/" + asset + ".sha256", hash + "  " + asset + "\n");
