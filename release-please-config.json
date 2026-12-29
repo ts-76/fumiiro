@@ -1,0 +1,18 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "a62f92dbdf5610bcc2b15b0342c58302e24de259",
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "package-name": "fumiiro",
+      "include-component-in-tag": false,
+      "include-v-in-tag": true,
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "packages/fumiiro/src/shared/release.ts"
+        }
+      ]
+    }
+  }
+}
