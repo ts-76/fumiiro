@@ -23,7 +23,7 @@ async function fixture(t) {
   const home = mkdtempSync(join(tmpdir(), "fumiiro-models-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const seen = [];
-  const replies = {};
+  const replies = new Map();
   const load = { now: 0, most: 0 };
   const server = createServer(async (req, res) => {
     load.most = Math.max(load.most, ++load.now);
@@ -35,7 +35,7 @@ async function fixture(t) {
       authorization: req.headers.authorization,
     };
     seen.push(request);
-    const reply = replies[req.url];
+    const reply = replies.get(req.url);
     const {
       status = 200,
       body = "",
@@ -114,7 +114,7 @@ test("Ollama reviews a draft without contacting the Worker", async (t) => {
   f.configure({
     generation: { provider: "ollama", model: "demo", url: f.origin + "/" },
   });
-  f.replies["/api/chat"] = ollama("指摘はありません。");
+  f.replies.set("/api/chat", ollama("指摘はありません。"));
   assert.equal((await f.run(["review"])).stdout, "指摘はありません。\n");
   assert.deepEqual(
     f.seen.map((r) => r.path),
@@ -156,11 +156,14 @@ test("oMLX uses references but the Worker only sees the search text", async (t) 
       apiKeyEnv: "LOCAL_KEY",
     },
   });
-  f.replies["/v1/context"] = { body: context };
-  f.replies["/v1/chat/completions"] = sse(
-    delta({ reasoning_content: "検討" }),
-    delta({ content: "<think>検討</think>\n文章" }),
-    delta({ content: "です。" }, "stop"),
+  f.replies.set("/v1/context", { body: context });
+  f.replies.set(
+    "/v1/chat/completions",
+    sse(
+      delta({ reasoning_content: "検討" }),
+      delta({ content: "<think>検討</think>\n文章" }),
+      delta({ content: "です。" }, "stop"),
+    ),
   );
   const args = ["rewrite", "--project", "demo", "--purpose", "blog"];
   const long = "あ".repeat(4000) + "秘密。";
@@ -192,10 +195,10 @@ test("polish generates and scores locally, one request at a time", async (t) => 
     judge: { provider: "ollama", model: "clef-2", url: f.origin },
   };
   f.configure(both);
-  f.replies["/v1/context"] = { body: context };
+  f.replies.set("/v1/context", { body: context });
   const drafts = ["4件だ。", "3件です。", "3件だよ。"];
-  f.replies["/api/chat"] = () => ollama(drafts.shift());
-  f.replies["/v1/systemone"] = ({ body }) => {
+  f.replies.set("/api/chat", () => ollama(drafts.shift()));
+  f.replies.set("/v1/systemone", ({ body }) => {
     assert.equal(body.model, "clef-2");
     assert.equal("truncate" in body, false);
     const { draft } = JSON.parse(body.state);
@@ -207,7 +210,7 @@ test("polish generates and scores locally, one request at a time", async (t) => 
         ),
       },
     };
-  };
+  });
   const args = ["polish", "--project", "demo"];
   const result = JSON.parse((await f.run(args, "3件だ。")).stdout);
   assert.equal(result.text, "3件です。");
@@ -231,7 +234,7 @@ test("polish generates and scores locally, one request at a time", async (t) => 
   assert.equal(f.seen.length, count);
 
   f.configure(both);
-  f.replies["/v1/context"] = { body: { ...context, weights: undefined } };
+  f.replies.set("/v1/context", { body: { ...context, weights: undefined } });
   await assert.rejects(f.run(args), /Worker 0\.6\.0/);
 });
 
@@ -251,7 +254,7 @@ test("local failures are reported instead of returning partial text", async (t) 
     [{ status: 401, body: { error: { message: "no key" } } }, /401 no key/],
     [{ status: 302 }, /HTTP 302/],
   ]) {
-    f.replies["/api/chat"] = reply;
+    f.replies.set("/api/chat", reply);
     await assert.rejects(f.run(["rewrite"]), (error) => {
       assert.match(error.stderr, message);
       assert.equal(error.stdout, "");
@@ -267,8 +270,8 @@ test("local failures are reported instead of returning partial text", async (t) 
 
 test("models saves settings, keeps comments and checks the server", async (t) => {
   const f = await fixture(t);
-  f.replies["/api/tags"] = { body: { models: [{ name: "demo:latest" }] } };
-  f.replies["/v1/models"] = { body: { data: [{ id: "other" }] } };
+  f.replies.set("/api/tags", { body: { models: [{ name: "demo:latest" }] } });
+  f.replies.set("/v1/models", { body: { data: [{ id: "other" }] } });
   const show = async (...args) =>
     JSON.parse((await f.run(["models", ...args])).stdout);
   assert.equal((await show()).generation.provider, "workers-ai");
@@ -319,10 +322,10 @@ test("Workers AI models are requested and older Workers are noticed", async (t) 
   const f = await fixture(t);
   const model = "@cf/example/writer";
   f.configure({ generation: { provider: "workers-ai", model } });
-  f.replies["/v1/review"] = { body: { text: "案", model } };
+  f.replies.set("/v1/review", { body: { text: "案", model } });
   assert.equal((await f.run(["review"])).stderr, "");
   assert.equal(f.seen.at(-1).body.model, model);
-  f.replies["/v1/review"] = { body: { text: "案" } };
+  f.replies.set("/v1/review", { body: { text: "案" } });
   assert.match((await f.run(["review"])).stderr, /0\.6\.0/);
   f.configure({});
   assert.equal((await f.run(["review"])).stderr, "");
@@ -331,9 +334,9 @@ test("Workers AI models are requested and older Workers are noticed", async (t) 
 
 test("projects override each role and fall back to the shared settings", async (t) => {
   const f = await fixture(t);
-  f.replies["/api/tags"] = { body: { models: [] } };
-  f.replies["/api/chat"] = ollama("案です。");
-  f.replies["/v1/context"] = { body: context };
+  f.replies.set("/api/tags", { body: { models: [] } });
+  f.replies.set("/api/chat", ollama("案です。"));
+  f.replies.set("/v1/context", { body: context });
   const show = async (...args) =>
     JSON.parse((await f.run(["models", ...args])).stdout);
   const set = (model, ...args) =>
