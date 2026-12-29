@@ -1,7 +1,9 @@
 // Deploy to Cloudflare runs cf build from the repository root, bypassing package scripts.
 import { execFileSync } from "node:child_process";
 import { cp, readFile, rm, writeFile } from "node:fs/promises";
-import { defineConfig } from "vite-plus";
+// Alias the tooling dependency so cf build uses Vite for the root builder.
+// Bare vp build requires a package target in a workspace.
+import { defineConfig } from "vite-plus-tooling";
 import config from "./cloudflare.config.ts";
 
 export default defineConfig({
