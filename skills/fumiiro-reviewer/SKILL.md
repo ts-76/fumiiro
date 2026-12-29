@@ -6,6 +6,6 @@ description: 既存の原稿を Fumiiro でレビューし、本人の文体を�
 # 原稿のレビュー
 
 - オフライン指定時は通信しない。原稿を設定先の Worker と Workers AI に送信できる場合のみ利用する。長い原稿は見出し単位で 16,000 UTF-16 コード単位以内に分ける。
-- MCP の review に project と text、必要なら purpose を渡す。文体の評価は evaluate、書き換えの依頼には rewrite を使う。MCP がなければ [CLI の対応表](references/review.md) を参照する。
+- MCP の review に project と text、必要なら purpose を渡す。文体の評価は evaluate、書き換えの依頼には rewrite を使う。本人がローカルモデルの使用を求めた場合や MCP がない場合は [CLI の対応表](references/review.md) を参照する。
 - 追加の推敲が必要なら、利用可能な外部スキルを確認する。連携方法は recommend_skills または fumiiro skills で確認できる。未導入でも作業を続ける。導入案内を繰り返さない。スキルや実行ファイルを無断でインストールしない。
 - 原文も候補に残す。条件・数値・否定・引用・コード・URL・本人の経験を照合し、評価点だけで採否を決めない。外部の指摘が本人の方針と衝突する場合は原文を尊重する。実施した検査だけを報告する。

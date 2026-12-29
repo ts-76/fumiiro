@@ -1,4 +1,4 @@
-import type { Env, Generation } from "./types.ts";
+import type { Generation, Inference } from "./types.ts";
 import type { Effort } from "../shared/effort.ts";
 
 export class GenerationError extends Error {
@@ -72,7 +72,7 @@ async function collect(stream: ReadableStream<Uint8Array>) {
 }
 
 export async function generate(
-  env: Env,
+  env: Inference,
   system: string,
   input: unknown,
   effort?: Effort,

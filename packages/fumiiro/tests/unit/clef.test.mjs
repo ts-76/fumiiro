@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assess, decide, judge } from "../../src/worker/clef.ts";
+import { assess, decide, judgeModel } from "../../src/worker/clef.ts";
 import { polish, changedParts } from "../../src/worker/polish.ts";
 import { mcp } from "../../src/worker/mcp.ts";
 const context = { instructions: "", examples: [], edits: [], tendencies: [] };
@@ -17,7 +17,7 @@ test("reject malformed model probabilities instead of guessing a score", async (
     await assert.rejects(
       decide(
         { AI: { run: () => ({ answers: { a: value } }) } },
-        judge,
+        judgeModel({}),
         {},
         { a: "question" },
       ),

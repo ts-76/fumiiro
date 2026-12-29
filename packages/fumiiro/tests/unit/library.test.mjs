@@ -472,6 +472,9 @@ test("classification preview, review, manual decision, scoped retrieval and undo
   assert.equal(result.model, "@cf/cloudflare/clef-2");
   assert.equal(result.revisionIds.length, 2);
   assert.equal(calls.at(-1).state.edits[0].after, "調べます。");
+  const other = "@cf/cloudflare/clef-flash";
+  assert.equal((await send("evaluate", { text, judge: other })).model, other);
+  assert.equal(calls.at(-1).model, other);
   await send("classify", { id, decision: "exclude" });
   await send("undo", { id: second });
   assert.deepEqual((await send("cases", { text })).edits, []);

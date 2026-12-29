@@ -91,6 +91,8 @@ export async function profile(db: DB, p: string, purpose?: string) {
     ),
     instructions: settings?.instructions ?? "",
     model: describe(model),
+    // The CLI ranks drafts from local models with the unrounded weights.
+    weights: model ? (JSON.parse(model.weights) as number[]) : null,
     ...stats,
   };
 }

@@ -1,5 +1,6 @@
-import http from "node:http";
+import http, { type IncomingMessage } from "node:http";
 import https from "node:https";
+import { buffer } from "node:stream/consumers";
 import { accessHeaders } from "./access-client.ts";
 import { endpoint } from "./project.ts";
 import type { WritingProfile } from "./markdown.ts";
@@ -7,29 +8,26 @@ import type { WritingProfile } from "./markdown.ts";
 const minutes = 15;
 // Node's fetch gives up if headers take over 300 seconds. A long section can
 // need more while the model is reasoning. Redirects are never followed.
-function send(url: URL, headers: Record<string, string>, body: string) {
-  return new Promise<Response>((resolve, reject) => {
+export function open(
+  url: URL,
+  headers: Record<string, string>,
+  body?: string,
+): Promise<IncomingMessage> {
+  return new Promise((resolve, reject) => {
     const request = (url.protocol === "http:" ? http : https).request(
       url,
       {
-        method: "POST",
-        headers: { ...headers, "content-length": Buffer.byteLength(body) },
+        method: body === undefined ? "GET" : "POST",
+        headers: {
+          ...headers,
+          ...(body !== undefined && {
+            "content-type": "application/json",
+            "content-length": Buffer.byteLength(body),
+          }),
+        },
         timeout: minutes * 60_000,
       },
-      (response) => {
-        const chunks: Buffer[] = [];
-        response.on("data", (chunk) => chunks.push(chunk));
-        response.on("error", reject);
-        response.on("end", () => {
-          const status = response.statusCode ?? 502;
-          resolve(
-            new Response(
-              [204, 205, 304].includes(status) ? null : Buffer.concat(chunks),
-              { status },
-            ),
-          );
-        });
-      },
+      resolve,
     );
     request.on("timeout", () =>
       request.destroy(Error(minutes + "分以内に応答がありませんでした。")),
@@ -38,7 +36,20 @@ function send(url: URL, headers: Record<string, string>, body: string) {
     request.end(body);
   });
 }
-type Generation = { text: string; sources?: string[]; revisionIds?: number[] };
+async function send(url: URL, headers: Record<string, string>, body: string) {
+  const response = await open(url, headers, body);
+  const status = response.statusCode ?? 502;
+  const content = await buffer(response);
+  return new Response([204, 205, 304].includes(status) ? null : content, {
+    status,
+  });
+}
+type Generation = {
+  text: string;
+  model?: string;
+  sources?: string[];
+  revisionIds?: number[];
+};
 type Responses = {
   profile: WritingProfile & {
     total: number;
@@ -47,7 +58,13 @@ type Responses = {
     examples: number;
     uncertain: number;
   };
-  context: WritingProfile;
+  context: WritingProfile & {
+    documents: { source: string; text: string }[];
+    edits: { id: number; before: string; after: string }[];
+    weights?: number[] | null;
+  };
+  polish: { generationModel?: string; model: string };
+  evaluate: { model: string };
   "documents-list": { documents: { source: string; id: string }[] };
   documents: { id: string };
   "analysis-plan": { ids: number[] };
@@ -60,11 +77,7 @@ export async function post<K extends string>(
   payload: object,
 ): Promise<K extends keyof Responses ? Responses[K] : unknown> {
   const url = new URL("/v1/" + route, endpoint());
-  const response = await send(
-    url,
-    { ...accessHeaders(url), "content-type": "application/json" },
-    JSON.stringify(payload),
-  );
+  const response = await send(url, accessHeaders(url), JSON.stringify(payload));
   if (response.status === 302 || response.status === 401)
     throw Error("Run cloudflared access login " + url.origin);
   if (!response.ok) {

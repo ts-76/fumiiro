@@ -15,6 +15,8 @@ export default defineConfig({
       DB: bindings.d1(),
       DOCUMENTS: bindings.r2(),
       FUMIIRO_MODEL: bindings.text("@cf/qwen/qwen3.8-27b"),
+      FUMIIRO_JUDGE_MODEL: bindings.text("@cf/cloudflare/clef-2"),
+      FUMIIRO_CLASSIFIER_MODEL: bindings.text("@cf/cloudflare/clef-flash"),
       ...(index && { INDEX: bindings.vectorize({ name: index }) }),
       ...(domain &&
         audience && {

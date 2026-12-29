@@ -50,11 +50,14 @@ test("join a streamed answer without its reasoning", async () => {
         'data: {"response":"","usage":{}}\n\ndata: [DONE]\n\n',
     );
   });
-  assert.deepEqual(await response.json(), { text: "校正した文章です。" });
+  assert.deepEqual(await response.json(), {
+    text: "校正した文章です。",
+    model: "model",
+  });
   const legacy = await call("rewrite", () =>
     stream('data: {"response":"案"}\r\n\r\ndata: [DONE]'),
   );
-  assert.deepEqual(await legacy.json(), { text: "案" });
+  assert.deepEqual(await legacy.json(), { text: "案", model: "model" });
 });
 test("reject streams that are cut off, truncated, empty or malformed", async (t) => {
   await silent(t, async () => {
