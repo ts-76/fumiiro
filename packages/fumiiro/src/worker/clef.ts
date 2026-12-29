@@ -1,10 +1,13 @@
-import type { Env, Context } from "./types.ts";
-export const judge = "@cf/cloudflare/clef-2";
-export const classifier = "@cf/cloudflare/clef-flash";
+import type { Env, Context, Inference } from "./types.ts";
+// Thresholds in this file and polish.ts were chosen for Clef.
+export const judgeModel = (env: Pick<Env, "FUMIIRO_JUDGE_MODEL">) =>
+  env.FUMIIRO_JUDGE_MODEL || "@cf/cloudflare/clef-2";
+export const classifierModel = (env: Pick<Env, "FUMIIRO_CLASSIFIER_MODEL">) =>
+  env.FUMIIRO_CLASSIFIER_MODEL || "@cf/cloudflare/clef-flash";
 
 // Binary questions are independent rubrics, not mutually exclusive labels.
 export async function decide(
-  env: Env,
+  env: Inference,
   model: string,
   state: unknown,
   rubric: Record<string, string>,
@@ -77,7 +80,7 @@ export const fidelity = {
     "Does the draft avoid adding unwarranted emotion, emphasis, or personal experiences?",
 };
 export async function assess(
-  env: Env,
+  env: Inference,
   context: Context,
   draft: string,
   original?: string,
@@ -93,7 +96,7 @@ export async function assess(
   if (original !== undefined) Object.assign(rubric, fidelity);
   const probabilities = await decide(
     env,
-    judge,
+    judgeModel(env),
     { original, draft, ...context },
     rubric,
   );

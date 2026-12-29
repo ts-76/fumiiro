@@ -12,7 +12,7 @@ fumiiro rewrite draft.md > revised.md
 diff -u draft.md revised.md
 ```
 
-Both commands accept stdin. Use sections of at most 16,000 UTF-16 code units. The Worker accepts POST requests at `/v1/review` and `/v1/rewrite` with a valid Access session and JSON `{"text":"..."}`. Responses use the same JSON shape. The default model is [Qwen 3.8 27B](https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/). Model selection lives in the Worker configuration.
+Both commands accept stdin. Use sections of at most 16,000 UTF-16 code units. The Worker accepts POST requests at `/v1/review` and `/v1/rewrite` with a valid Access session and JSON `{"text":"..."}`. Responses use the same JSON shape. The default model is [Qwen 3.8 27B](https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/). See [Choosing models](#choosing-models) to change it or to use a local model.
 
 ## Reasoning effort
 
@@ -27,6 +27,98 @@ fumiiro rewrite --effort low draft.md > revised.md
 - Lower levels can save time and cost, but may follow your style less closely or raise less accurate review comments.
 - Accepted values are `low`, `medium`, `high` and `xhigh`. Support varies by model. Qwen 3.8 27B accepts `low`, `medium` and `xhigh`.
 - A section can take two to three minutes. If you see a timeout message, split the draft by heading or try `--effort low`.
+
+## Choosing models
+
+With CLI 0.6.0 or later, `~/.config/fumiiro/models.jsonc` selects the models that write and score drafts. Without it, the Worker configuration applies.
+
+```sh
+fumiiro models                                          # show settings and check connections
+fumiiro models set generation ollama YOUR-MODEL         # write with Ollama
+fumiiro models set judge ollama clef-2                  # score with Ollama
+fumiiro models set generation omlx YOUR-MODEL           # write with oMLX
+fumiiro models set generation workers-ai @cf/qwen/qwen3.8-27b
+fumiiro models reset                                    # follow the Worker again
+```
+
+`generation` writes text for `review`, `rewrite` and `polish`. `judge` scores drafts for `evaluate` and `polish`. Replace `YOUR-MODEL` with a model installed on your server. If the name is not found, `fumiiro models` lists the available ones.
+
+Edit the file for other settings.
+
+```jsonc
+{
+  "generation": {
+    "provider": "ollama",
+    "model": "YOUR-MODEL",
+    "contextLength": 32768, // Ollama only. Defaults to 32768
+    "effort": "low" // none, low, medium, high or xhigh. Defaults to the model's own
+  },
+  "judge": {
+    "provider": "omlx",
+    "model": "YOUR-CLEF-MODEL",
+    "url": "http://127.0.0.1:8000/v1", // only if it differs from the default
+    "apiKeyEnv": "LOCAL_API_KEY" // name of the environment variable that holds the key, if any
+  }
+}
+```
+
+| provider | Default address | Generation | Scoring |
+| --- | --- | --- | --- |
+| `workers-ai` | Your Worker | Workers AI | Workers AI |
+| `ollama` | `http://127.0.0.1:11434` | `/api/chat` | `/v1/systemone` |
+| `omlx` | `http://127.0.0.1:8000/v1` | `/chat/completions` | `/systemone` |
+| `openai-compatible` | None (`url` required) | `/chat/completions` | `/systemone`, if supported |
+
+Use `openai-compatible` for LM Studio, llama.cpp, mlx-lm and other servers with an OpenAI-compatible API, for example `fumiiro models set generation openai-compatible YOUR-MODEL --url http://127.0.0.1:1234/v1`.
+
+### Settings for one project
+
+Add `--project` to change the settings of a single project.
+
+```sh
+fumiiro models set generation ollama YOUR-MODEL --project my-writing
+fumiiro models --project my-writing        # show what this project uses
+fumiiro models reset --project my-writing  # follow the shared settings again
+```
+
+They are stored under `projects` in the same `models.jsonc`. `generation` and `judge` are separate: a role without a project setting uses the shared one.
+
+```jsonc
+{
+  "generation": { "provider": "ollama", "model": "YOUR-MODEL" },
+  "projects": {
+    "my-writing": {
+      "generation": { "provider": "workers-ai", "model": "@cf/qwen/qwen3.8-27b" }
+    }
+  }
+}
+```
+
+In a folder with `fumiiro.jsonc`, drafts use that project's settings without `--project`, and so does `fumiiro models` without arguments. `set` and `reset` change the shared settings unless you add `--project`.
+
+### Notes on local models
+
+- As of 0.6.0, local connections have been tested against simulated servers that follow the official specifications, not yet against real Ollama or oMLX installations.
+- **What Cloudflare receives**: with a project, the first 4,000 characters of the draft still go to the Worker to find reference passages and edits, even when a local model writes the text. Run `review` or `rewrite` without `--project`, outside a folder with `fumiiro.jsonc`, to avoid contacting the Worker. Past articles and policies then have no effect.
+- Without a local `judge`, `evaluate` sends the whole draft to the Worker as before. `polish` runs only when `generation` and `judge` are both local or both on Workers AI.
+- Running `evaluate` and `polish` locally also requires Worker 0.6.0 or later. `analyze`, `suggest` and retrieval always run on the Worker.
+- Scoring needs a model that supports `/v1/systemone`, such as Clef. The thresholds are fixed values chosen for Clef, so other decision models give different results.
+- These settings apply to the CLI only. MCP tools use the Worker's models.
+- Local servers receive one request at a time. `polish` writes three drafts and can take a while.
+- Fumiiro asks Ollama to fail instead of trimming a draft that does not fit `contextLength`. Larger values need more memory. For oMLX and others, set the context length on the server.
+- Addresses are not allowed in `fumiiro.jsonc`, so that a repository you cloned cannot choose where your drafts go. Drafts sent to another computer over `http://` are not encrypted.
+
+### Changing the Worker's default models
+
+Worker variables set the defaults for everyone, including MCP clients. Only Workers AI models are supported.
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `FUMIIRO_MODEL` | Review and rewriting | `@cf/qwen/qwen3.8-27b` |
+| `FUMIIRO_JUDGE_MODEL` | Scoring | `@cf/cloudflare/clef-2` |
+| `FUMIIRO_CLASSIFIER_MODEL` | Classifying past edits | `@cf/cloudflare/clef-flash` |
+
+For a Worker created with `fumiiro deploy`, change the variables in the Cloudflare dashboard. `fumiiro upgrade` keeps them. When deploying from the repository, edit `vars` in `cloudflare.*.local.json`. For Deploy to Cloudflare, edit `cloudflare.config.ts`, then deploy again. Edits that were already classified are not classified again.
 
 ## Reference documents
 

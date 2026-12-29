@@ -2,8 +2,18 @@
 import { showSkills } from "./skills-cli.ts";
 import { markdown } from "./markdown.ts";
 import { post } from "./api.ts";
-import { efforts } from "../shared/effort.ts";
-import { config, endpoint, init, login, studio, sync } from "./project.ts";
+import { efforts, type Effort } from "../shared/effort.ts";
+import { draft as write, inspect, score } from "./local.ts";
+import { file, models, reset, roles, set, type Provider } from "./models.ts";
+import {
+  config,
+  endpoint,
+  init,
+  login,
+  studio,
+  sync,
+  validName,
+} from "./project.ts";
 import { readFile } from "node:fs/promises";
 
 import { stdin } from "node:process";
@@ -12,6 +22,8 @@ import { parseArgs } from "node:util";
 
 const usage = `fumiiro login [HTTPS_ORIGIN] | studio | status
 fumiiro skills [info NAME]
+fumiiro models [--project NAME] [reset [generation|judge]]
+fumiiro models [--project NAME] set generation|judge workers-ai|ollama|omlx|openai-compatible MODEL [--url URL]
 fumiiro init [--project NAME --folder DIR [--folder DIR...] --published-only]
 fumiiro deploy|upgrade [--account ID --name NAME --email OWNER --dry-run --yes --bundle FILE]
 fumiiro context [--project NAME] [--purpose NAME] [--markdown] "topic"
@@ -52,6 +64,7 @@ async function main() {
       name: { type: "string" },
       email: { type: "string" },
       bundle: { type: "string" },
+      url: { type: "string" },
       help: { type: "boolean" },
       folder: { type: "string", multiple: true },
       branch: { type: "string" },
@@ -64,6 +77,8 @@ async function main() {
     throw Error(usage);
   if (values.append && task !== "configure") throw Error(usage);
   if (skills !== undefined && task !== "feedback") throw Error(usage);
+  if (values.url !== undefined && !(task === "models" && args[0] === "set"))
+    throw Error(usage);
   if (
     effort !== undefined &&
     (!["review", "rewrite", "polish"].includes(task) ||
@@ -101,6 +116,40 @@ async function main() {
   if (task === "login" && args.length < 2) return login(args[0]);
   if (task === "studio" && !args.length) return studio();
   if (task === "skills") return showSkills(args);
+  if (task === "models") {
+    const [action, target, provider, model] = args;
+    const role = roles.find((r) => r === target);
+    if (values.project !== undefined && !validName(values.project))
+      throw Error("Invalid project name");
+    if (action === "set" && role && args.length === 4)
+      set(
+        role,
+        {
+          provider: provider as Provider,
+          model,
+          ...(values.url && { url: values.url }),
+        },
+        values.project,
+      );
+    else if (action === "reset" && (args.length === 1 || (role && !args[2])))
+      reset(role, values.project);
+    else if (args.length) throw Error(usage);
+    // After a change, show the settings that were changed.
+    const project = values.project ?? (action ? undefined : config().project);
+    const { generation, judge } = models(project);
+    return console.log(
+      JSON.stringify(
+        {
+          file,
+          project: project ?? "全プロジェクト共通",
+          generation: await inspect(generation),
+          judge: await inspect(judge),
+        },
+        null,
+        2,
+      ),
+    );
+  }
   if (task === "init" && !args.length) {
     await init(values);
     console.log("任意の外部スキルと導入手順は fumiiro skills で確認できます。");
@@ -217,7 +266,15 @@ async function main() {
   if (["evaluate", "polish", "cases"].includes(task)) {
     if (!project || args.length > 1) throw Error(usage);
     const draft = args[0] ? await readFile(args[0], "utf8") : await text(stdin);
-    return print(await post(task, { project, purpose, effort, text: draft }));
+    if (task === "evaluate" || task === "polish")
+      return print(
+        await score(
+          task,
+          { project, purpose, effort: effort as Effort, text: draft },
+          models(project),
+        ),
+      );
+    return print(await post(task, { project, text: draft }));
   }
   if (
     [
@@ -298,7 +355,11 @@ async function main() {
   const draft = args[0] ? await readFile(args[0], "utf8") : await text(stdin);
   if (process.stderr.isTTY)
     console.error("処理しています。長い原稿では数分かかることがあります。");
-  const result = await post(task, { project, purpose, effort, text: draft });
+  const result = await write(
+    task,
+    { project, purpose, effort: effort as Effort, text: draft },
+    models(project),
+  );
   if (typeof result.text !== "string" || !result.text.trim())
     throw new Error("Empty response");
   if (result.sources?.length)

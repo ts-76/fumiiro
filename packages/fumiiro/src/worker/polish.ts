@@ -1,4 +1,4 @@
-import type { Env, Context } from "./types.ts";
+import type { Context, Inference } from "./types.ts";
 import type { Effort } from "../shared/effort.ts";
 import { assess } from "./clef.ts";
 import { generate } from "./generate.ts";
@@ -27,7 +27,7 @@ export function preference(text: string, weights: number[] | null) {
   return features(text).reduce((score, x, i) => score + x * weights[i], 0);
 }
 export async function polish(
-  env: Env,
+  env: Inference,
   context: Context,
   original: string,
   weights: number[] | null,

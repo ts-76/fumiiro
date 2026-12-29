@@ -4,7 +4,13 @@ type Example = Pair & { id: number; origin: string; probabilities: string };
 import { sql } from "drizzle-orm";
 import { database } from "./db.ts";
 import { embed } from "./library.ts";
-import { classifier, decide, disposition, intents, judge } from "./clef.ts";
+import {
+  classifierModel,
+  decide,
+  disposition,
+  intents,
+  judgeModel,
+} from "./clef.ts";
 import { generate } from "./generate.ts";
 
 // Vector IDs are global within an index. Include the project and revision.
@@ -38,7 +44,7 @@ export async function plan(env: Env, project: string) {
     total,
     ids: rows.map((r) => r.id),
     review: review.map((r) => r.id),
-    model: classifier,
+    model: classifierModel(env),
   });
 }
 
@@ -94,7 +100,12 @@ export async function classify(
   const sample = excerpt(row, 3000);
   const probabilities = row.disposition
     ? JSON.parse(row.probabilities ?? "null")
-    : await decide(env, classifier, { ...sample, reason: row.reason }, intents);
+    : await decide(
+        env,
+        classifierModel(env),
+        { ...sample, reason: row.reason },
+        intents,
+      );
   const status =
     decision ?? (sample.partial ? "review" : disposition(probabilities));
   if (status === "style") {
@@ -111,7 +122,7 @@ export async function classify(
         sql`UPDATE revision_decisions SET disposition=${status} WHERE revision_id=${id} AND EXISTS(SELECT 1 FROM revisions WHERE id=${id} AND project=${project})`,
       )
     : await db.run(sql`INSERT OR IGNORE INTO revision_decisions(revision_id,model,probabilities,disposition)
- SELECT id,${classifier},${JSON.stringify(probabilities)},${status} FROM revisions WHERE id=${id} AND project=${project}`);
+ SELECT id,${classifierModel(env)},${JSON.stringify(probabilities)},${status} FROM revisions WHERE id=${id} AND project=${project}`);
   if (!result.meta.changes)
     return reply(
       { error: "修正記録が変更されました。再取得してください。" },
@@ -180,7 +191,7 @@ export async function suggest(env: Env, project: string) {
     return reply({ error: "提案が長すぎます。" }, 502);
   const { supported } = await decide(
     env,
-    judge,
+    judgeModel(env),
     { edits, proposal },
     {
       supported:

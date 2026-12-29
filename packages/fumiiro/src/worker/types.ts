@@ -24,6 +24,8 @@ export interface Env {
   CF_ACCESS_TEAM_DOMAIN: string;
   CF_ACCESS_AUD: string;
   FUMIIRO_MODEL: string;
+  FUMIIRO_JUDGE_MODEL?: string;
+  FUMIIRO_CLASSIFIER_MODEL?: string;
   DB: DB;
   DOCUMENTS: R2Bucket;
   INDEX: Vectorize;
@@ -39,6 +41,11 @@ export interface Env {
     >;
   };
 }
+// Everything generation and scoring need. The CLI supplies local servers here.
+export type Inference = Pick<
+  Env,
+  "AI" | "FUMIIRO_MODEL" | "FUMIIRO_JUDGE_MODEL"
+>;
 export interface Context {
   instructions: string;
   tendencies: { label: string; weight: number }[];

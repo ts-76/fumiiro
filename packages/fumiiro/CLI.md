@@ -16,7 +16,7 @@ fumiiro studio
 
 Set up Cloudflare Zero Trust with a login method, workers.dev and R2 first. Deployment needs a Cloudflare API token with permissions for Access apps and policies, organization read, Workers, D1, R2, Vectorize and AI. Provide `CLOUDFLARE_API_TOKEN` for deploy and upgrade through a secret manager. Set `CLOUDFLARE_ACCOUNT_ID` or pass `--account` to select an account. Reviewing drafts only needs cloudflared and the configured endpoint. Charges may apply. Use a fresh Worker name. Install the new CLI version before running `fumiiro upgrade`. Deployment state is stored under ~/.config/fumiiro. Never commit it.
 
-The CLI has no analytics or hosted relay. Drafts, references and approved revisions go directly to your configured Worker. Your Cloudflare account processes and stores data. Verify the destination and project before sending. The CLI only downloads the Worker release from GitHub during deployment or upgrade. Use --bundle FILE with the matching release archive to avoid this request. npm, GitHub and Cloudflare may receive network metadata when contacted.
+The CLI has no analytics or hosted relay. Drafts, references and approved revisions go directly to your configured Worker, or to the model servers you set with `fumiiro models`. Your Cloudflare account processes and stores data. Verify the destination and project before sending. The CLI only downloads the Worker release from GitHub during deployment or upgrade. Use --bundle FILE with the matching release archive to avoid this request. npm, GitHub and Cloudflare may receive network metadata when contacted.
 
 Edit fumiiro.jsonc to choose source patterns and optional frontmatter filters. The published filter uses local metadata, not publication status on a website. Explicit file arguments skip these filters. Repeat `--folder` to import several folders. With `"paths": true`, which init sets, documents are identified by their path in the project. Without it, they are identified by filename alone and duplicates are refused. Use --replace only to replace the entire active set. Removed references remain stored. Git hooks collect locally only. Use `fumiiro --help` for commands.
 
@@ -43,6 +43,20 @@ fumiiro polish draft.md
 - `polish` requests three drafts, checks protected text, then evaluates eligible alternatives with Clef 2 and your preference model. JSON contains the chosen text and candidate diagnostics. Selection 0 keeps the original. No file or preference is updated.
 
 Inference, embeddings, storage and queries can incur Cloudflare charges. Classification sends pairs and reasons to Workers AI in your configured account. D1 stores decisions and Vectorize stores embeddings of the before text for style examples. Exclusion immediately removes examples from retrieval via D1 filtering. Previously indexed vectors may remain stored. No model fine-tuning or automatic approval is performed.
+
+## Choosing models and running them locally (0.6.0)
+
+```sh
+fumiiro models
+fumiiro models set generation ollama YOUR-MODEL
+fumiiro models set judge ollama clef-2
+fumiiro models set generation omlx YOUR-MODEL
+fumiiro models reset
+```
+
+Settings are stored in ~/.config/fumiiro/models.jsonc and apply to the CLI only. Add `--project NAME` to `models`, `models set` or `models reset` for a single project. Roles without a project setting use the shared one. Providers are `workers-ai`, `ollama`, `omlx` and `openai-compatible` (with `--url`). `generation` serves `review`, `rewrite` and `polish`. `judge` serves `evaluate` and `polish` and needs a decision model such as Clef. For a local server you can also set `effort`, `apiKeyEnv` (the name of an environment variable, never the key itself) and, for Ollama, `contextLength` in the file.
+
+Local generation keeps the draft on your computer, except that with a project the first 4,000 characters go to your Worker to find references. Without a local `judge`, `evaluate` sends the whole draft to the Worker. `polish` requires both roles to be local or both on Workers AI. Update the Worker to 0.6.0 to score locally or to choose Workers AI models from the CLI. No D1 migration is required. See [Choosing models](https://github.com/ts-76/fumiiro/blob/main/docs/usage.md#choosing-models).
 
 ## Several folders (0.5.0)
 

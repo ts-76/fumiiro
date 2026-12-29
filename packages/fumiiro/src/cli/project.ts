@@ -27,15 +27,15 @@ import { execFileSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { documentId } from "../shared/document-id.ts";
 export const home = join(homedir(), ".config", "fumiiro");
-export function save(name: string, config: unknown) {
+export function write(name: string, body: string) {
   mkdirSync(home, { recursive: true, mode: 0o700 });
-  const dest = join(home, name + ".json"),
+  const dest = join(home, name),
     tmp = dest + "." + process.pid;
-  writeFileSync(tmp, JSON.stringify(config, null, 2) + "\n", {
-    mode: 0o600,
-    flag: "wx",
-  });
+  writeFileSync(tmp, body, { mode: 0o600, flag: "wx" });
   renameSync(tmp, dest);
+}
+export function save(name: string, config: unknown) {
+  write(name + ".json", JSON.stringify(config, null, 2) + "\n");
 }
 export function load(name: string) {
   const f = join(home, name + ".json");
@@ -94,7 +94,7 @@ export async function ask(question: string) {
   }
 }
 const file = "fumiiro.jsonc";
-const validName = (n: unknown) =>
+export const validName = (n: unknown) =>
   typeof n === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(n);
 function pattern(p: string) {
   if (

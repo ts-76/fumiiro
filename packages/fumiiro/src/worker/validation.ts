@@ -12,12 +12,21 @@ const content = (max: number) =>
 const text = content(16000);
 const purpose = v.optional(project);
 const effort = v.optional(v.picklist(efforts));
+// Cloudflare bills the account for these, so only its own models are allowed.
+const model = v.optional(
+  v.pipe(
+    v.string(),
+    v.maxLength(100),
+    v.regex(/^@(?:cf|hf)\/[\w.-]+\/[\w.-]+$/),
+  ),
+);
 const task = v.pipe(
   v.object({
     project: v.optional(project),
     text,
     purpose,
     effort,
+    model,
   }),
   v.check((x) => !x.purpose || !!x.project),
 );
@@ -39,8 +48,8 @@ export const schemas = {
     ),
     outcome: v.picklist(["accepted", "edited", "rejected"]),
   }),
-  evaluate: v.object({ project, text, purpose }),
-  polish: v.object({ project, text, purpose, effort }),
+  evaluate: v.object({ project, text, purpose, judge: model }),
+  polish: v.object({ project, text, purpose, effort, model, judge: model }),
   cases: v.object({ project, text }),
   suggest: scope,
   "analysis-plan": scope,

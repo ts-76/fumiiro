@@ -27,7 +27,7 @@ test("review and rewrite use separate instructions and support both response for
         ? { response: "案" }
         : { choices: [{ message: { content: "案" } }] };
     });
-    assert.deepEqual(await response.json(), { text: "案" });
+    assert.deepEqual(await response.json(), { text: "案", model: "model" });
   }
   assert.notEqual(prompts[0], prompts[1]);
 });
@@ -97,4 +97,54 @@ test("overview is protected and exposes only model names and index size", async 
     (await (await handleAuthorized(req(), env)).json()).vectors,
     null,
   );
+});
+
+test("a request can choose a Workers AI model and nothing else", async () => {
+  const used = [];
+  const request = (model) =>
+    handleAuthorized(
+      new Request("https://example.org/v1/review", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "文章だ。", model }),
+      }),
+      {
+        FUMIIRO_MODEL: "@cf/qwen/qwen3.8-27b",
+        AI: {
+          run(name, { reasoning_effort }) {
+            used.push([name, reasoning_effort]);
+            return { response: "案" };
+          },
+        },
+      },
+    );
+  assert.equal(
+    (await (await request("@cf/example/other")).json()).model,
+    "@cf/example/other",
+  );
+  await request();
+  // The default model's reasoning level is not assumed for another model.
+  assert.deepEqual(used, [
+    ["@cf/example/other", undefined],
+    ["@cf/qwen/qwen3.8-27b", "low"],
+  ]);
+  for (const model of ["https://example.org", "openai/gpt", "@cf/a/b/../c", ""])
+    assert.equal((await request(model)).status, 400);
+  assert.equal(used.length, 2);
+});
+test("Worker variables replace the scoring models", async () => {
+  const r = await handleAuthorized(
+    new Request("https://example.org/v1/overview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    }),
+    {
+      FUMIIRO_MODEL: "a",
+      FUMIIRO_JUDGE_MODEL: "b",
+      FUMIIRO_CLASSIFIER_MODEL: "c",
+    },
+  );
+  const { generation, judge, classifier } = await r.json();
+  assert.deepEqual([generation, judge, classifier], ["a", "b", "c"]);
 });

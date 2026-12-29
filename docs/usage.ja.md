@@ -30,6 +30,98 @@ fumiiro rewrite --effort low draft.md > revised.md
 - 指定できる値は `low`、`medium`、`high`、`xhigh` です。対応する値はモデルごとに異なり、Qwen 3.8 27B は `low`、`medium`、`xhigh` に対応します。
 - 1節の処理に2〜3分かかることがあります。時間切れの案内が出た場合は、原稿を見出しごとに分けるか `--effort low` を試してください。
 
+## 使うモデルを変える
+
+0.6.0 以降の CLI では、校正と判定に使うモデルを `~/.config/fumiiro/models.jsonc` で選べます。設定がなければ Worker の設定に従います。
+
+```sh
+fumiiro models                                          # 今の設定と接続を確認
+fumiiro models set generation ollama YOUR-MODEL         # Ollama で校正
+fumiiro models set judge ollama clef-2                  # Ollama で判定
+fumiiro models set generation omlx YOUR-MODEL           # oMLX で校正
+fumiiro models set generation workers-ai @cf/qwen/qwen3.8-27b
+fumiiro models reset                                    # Worker の設定に戻す
+```
+
+`generation` は `review`、`rewrite`、`polish` の文章生成、`judge` は `evaluate` と `polish` の判定に使います。`YOUR-MODEL` はサーバーに入っているモデル名に置き換えてください。名前が見つからないときは、`fumiiro models` が使えるモデルを表示します。
+
+細かな設定はファイルを直接編集します。
+
+```jsonc
+{
+  "generation": {
+    "provider": "ollama",
+    "model": "YOUR-MODEL",
+    "contextLength": 32768, // Ollama だけ。省略時は 32768
+    "effort": "low" // none、low、medium、high、xhigh。省略時はモデルの既定値
+  },
+  "judge": {
+    "provider": "omlx",
+    "model": "YOUR-CLEF-MODEL",
+    "url": "http://127.0.0.1:8000/v1", // 既定と違う場合だけ
+    "apiKeyEnv": "LOCAL_API_KEY" // キーを入れた環境変数の名前。不要なら省略
+  }
+}
+```
+
+| provider | 既定の接続先 | 生成 | 判定 |
+| --- | --- | --- | --- |
+| `workers-ai` | 自分の Worker | Workers AI | Workers AI |
+| `ollama` | `http://127.0.0.1:11434` | `/api/chat` | `/v1/systemone` |
+| `omlx` | `http://127.0.0.1:8000/v1` | `/chat/completions` | `/systemone` |
+| `openai-compatible` | なし（`url` が必要） | `/chat/completions` | `/systemone`（対応するサーバーのみ） |
+
+LM Studio、llama.cpp、mlx-lm など、OpenAI 互換の API を持つサーバーには `openai-compatible` を使います。例: `fumiiro models set generation openai-compatible YOUR-MODEL --url http://127.0.0.1:1234/v1`
+
+### プロジェクトごとに変える
+
+`--project` を付けると、そのプロジェクトだけの設定になります。
+
+```sh
+fumiiro models set generation ollama YOUR-MODEL --project my-writing
+fumiiro models --project my-writing        # このプロジェクトで使われる設定を確認
+fumiiro models reset --project my-writing  # 共通の設定に戻す
+```
+
+同じ `models.jsonc` の `projects` に保存されます。`generation` と `judge` は別々に扱い、プロジェクトに設定がない方は共通の設定を使います。
+
+```jsonc
+{
+  "generation": { "provider": "ollama", "model": "YOUR-MODEL" },
+  "projects": {
+    "my-writing": {
+      "generation": { "provider": "workers-ai", "model": "@cf/qwen/qwen3.8-27b" }
+    }
+  }
+}
+```
+
+`fumiiro.jsonc` のあるフォルダでは、`--project` を省略してもそのプロジェクトの設定で校正します。引数なしの `fumiiro models` も同じです。`set` と `reset` は、`--project` を付けない限り共通の設定を変更します。
+
+### ローカルモデルを使うときの注意
+
+- 0.6.0 の時点では、公式の仕様に沿った模擬サーバーで動作を確認しています。実際の Ollama と oMLX での確認はこれからです。
+- **Cloudflare に送る内容**: ローカルで生成しても、プロジェクトを指定した場合は参考文と修正例を探すため、原稿の先頭 4,000 文字を Worker に送ります。`--project` を付けず、`fumiiro.jsonc` のない場所で `review` か `rewrite` を実行すれば、Worker には接続しません。その場合、過去の記事や文体方針は反映されません。
+- `judge` を設定しない場合、`evaluate` は従来どおり原稿の全文を Worker に送ります。`polish` は `generation` と `judge` の両方をローカルにするか、両方を Workers AI にしてください。片方だけでは実行しません。
+- `evaluate` と `polish` をローカルで使うには、Worker も 0.6.0 以降が必要です。`analyze` と `suggest`、参考文の検索は Worker で処理します。
+- 判定には、Clef のように `/v1/systemone` に対応したモデルを使います。合格の基準は Clef に合わせた固定値なので、別の判定モデルでは結果が変わります。
+- 接続設定は CLI だけに効きます。MCP からの校正は Worker のモデルを使います。
+- ローカルのサーバーには1件ずつ順番に送ります。3案を作る `polish` は時間がかかります。
+- 原稿が長くて `contextLength` に収まらない場合は、途中を削らずエラーにするよう Ollama に指示します。値を大きくすると必要なメモリも増えます。oMLX などではサーバー側で文脈の長さを設定してください。
+- 接続先はリポジトリの `fumiiro.jsonc` には書けません。他人のリポジトリの設定で、原稿が知らない宛先に送られるのを防ぐためです。別のコンピューターに `http://` で接続すると、原稿は暗号化されずに送られます。
+
+### Worker の既定モデルを変える
+
+MCP を含む全員の既定値は、Worker の変数で変更します。Workers AI のモデルだけを指定できます。
+
+| 変数 | 用途 | 既定値 |
+| --- | --- | --- |
+| `FUMIIRO_MODEL` | 校正 | `@cf/qwen/qwen3.8-27b` |
+| `FUMIIRO_JUDGE_MODEL` | 判定 | `@cf/cloudflare/clef-2` |
+| `FUMIIRO_CLASSIFIER_MODEL` | 修正例の分類 | `@cf/cloudflare/clef-flash` |
+
+`fumiiro deploy` で作った Worker は、Cloudflare の管理画面で変数を変えます。`fumiiro upgrade` をしても値は残ります。リポジトリからデプロイする場合は `cloudflare.*.local.json` の `vars`、「Deploy to Cloudflare」で作った場合は `cloudflare.config.ts` を編集して再デプロイしてください。分類済みの修正例は、モデルを変えても再分類されません。
+
 ## 手元の文章を登録する
 
 対象リポジトリのルートで実行します。初期設定はローカルだけで完結し、Studio 側には最初の同期後にプロジェクトが表示されます。
