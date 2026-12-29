@@ -10,17 +10,19 @@
     "typecheck": "pnpm --filter fumiiro typecheck",
     "test:studio": "pnpm --filter fumiiro test:studio",
     "package:cli": "pnpm --filter fumiiro package:cli",
-    "format": "oxfmt --write packages/fumiiro/src packages/fumiiro/routes packages/fumiiro/scripts packages/fumiiro/tests packages/fumiiro/media/*.ts",
-    "format:check": "oxfmt --check packages/fumiiro/src packages/fumiiro/routes packages/fumiiro/scripts packages/fumiiro/tests packages/fumiiro/media/*.ts",
-    "lint": "oxlint packages/fumiiro/src packages/fumiiro/scripts packages/fumiiro/routes packages/fumiiro/tests packages/fumiiro/media",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "format": "vp fmt packages/fumiiro/src packages/fumiiro/routes packages/fumiiro/scripts packages/fumiiro/tests packages/fumiiro/media/*.ts",
+    "format:check": "vp fmt --check packages/fumiiro/src packages/fumiiro/routes packages/fumiiro/scripts packages/fumiiro/tests packages/fumiiro/media/*.ts",
+    "lint": "vp lint packages/fumiiro/src packages/fumiiro/scripts packages/fumiiro/routes packages/fumiiro/tests packages/fumiiro/media",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "fmt": "vp fmt packages/fumiiro/src packages/fumiiro/routes packages/fumiiro/scripts packages/fumiiro/tests packages/fumiiro/media/*.ts",
+    "fmt:check": "vp fmt --check packages/fumiiro/src packages/fumiiro/routes packages/fumiiro/scripts packages/fumiiro/tests packages/fumiiro/media/*.ts",
+    "verify": "vp run check"
   },
   "devDependencies": {
-    "oxfmt": "catalog:",
-    "oxlint": "catalog:",
     "cf": "catalog:",
     "vite": "catalog:",
-    "@cloudflare/vite-plugin": "catalog:"
+    "@cloudflare/vite-plugin": "catalog:",
+    "vite-plus": "1.9.0"
   },
   "packageManager": "pnpm@11.13.1+sha512.b2fc7683b8a6525414e7d13e1ba28caaddde96bf66ec540bfaeb7e702b81f3e0be4d1f295edf7f9fe0396740a8dce4509c582ddf79891f4543fea32d37645f25",
   "devEngines": {
