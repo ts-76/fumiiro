@@ -24,14 +24,14 @@ Node.js 24 以降、[Cloudflare CLI](https://developers.cloudflare.com/cf/)（�
 ```sh
 pnpm install --frozen-lockfile
 pnpm --filter fumiiro package:cli
-npm install -g ./packages/fumiiro/dist/fumiiro-0.6.1.tgz
+npm install -g ./packages/fumiiro/dist/fumiiro-0.6.2.tgz
 ```
 
 Cloudflare で workers.dev、R2、Zero Trust のログイン方法を設定します。`fumiiro deploy` と `fumiiro upgrade` では、対象アカウントの Workers、D1、R2、Vectorize、Workers AI、Access アプリとポリシーの管理、Zero Trust 組織の読み取りに必要な権限を持つ `CLOUDFLARE_API_TOKEN` をシークレット管理ツールから渡してください。`--account` または `CLOUDFLARE_ACCOUNT_ID` でアカウントを指定できます。指定しなければ一覧から選びます。
 
 ```sh
 fumiiro deploy --dry-run
-fumiiro deploy --bundle ./packages/fumiiro/dist/fumiiro-worker-0.6.1.json.gz
+fumiiro deploy --bundle ./packages/fumiiro/dist/fumiiro-worker-0.6.2.json.gz
 fumiiro login https://YOUR-WORKER
 fumiiro studio
 ```
