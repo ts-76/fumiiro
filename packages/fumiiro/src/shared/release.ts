@@ -1,5 +1,5 @@
 declare const __FUMIIRO_DIGEST__: string | undefined;
-export const version = "0.6.1"; // x-release-please-version
+export const version = "0.6.2"; // x-release-please-version
 export const asset = "fumiiro-worker-" + version + ".json.gz";
 export const digest =
   typeof __FUMIIRO_DIGEST__ === "string" ? __FUMIIRO_DIGEST__ : null;
